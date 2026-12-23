@@ -1,0 +1,101 @@
+{
+  "version": "1.0",
+  "description": "Comprehensive indoor, household, office, architectural, personal, and outdoor object vocabulary used by MTU3D Open-Vocabulary AI (OWL-ViT), COCO-SSD MobileNetV2, and MobileNet-1K.",
+  "categories": [
+    {
+      "id": "furniture",
+      "name": "Living Room & Furniture",
+      "items": [
+        "sofa", "couch", "armchair", "recliner", "loveseat", "sectional sofa",
+        "ottoman", "coffee table", "side table", "end table", "console table",
+        "tv stand", "entertainment center", "bookshelf", "bookcase", "cabinet",
+        "sideboard", "credenza", "fireplace", "mantel", "bean bag", "bench",
+        "stool", "footstool", "rocking chair", "folding chair", "lounge chair",
+        "display cabinet", "coat rack", "shoe rack", "hat stand"
+      ]
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom & Textiles",
+      "items": [
+        "bed", "mattress", "pillow", "cushion", "throw pillow", "blanket",
+        "duvet", "quilt", "bedsheet", "headboard", "nightstand", "bedside table",
+        "dresser", "wardrobe", "closet", "armoire", "chest of drawers", "vanity table",
+        "rug", "carpet", "floor mat", "doormat", "curtain", "drapes", "blinds",
+        "window shade", "tablecloth", "towel", "bath mat", "laundry basket", "hamper"
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen, Dining & Appliances",
+      "items": [
+        "dining table", "dining chair", "bar stool", "kitchen island", "countertop",
+        "refrigerator", "fridge", "freezer", "microwave", "oven", "stove", "cooktop",
+        "range hood", "dishwasher", "toaster", "blender", "coffee maker", "espresso machine",
+        "kettle", "electric kettle", "mixer", "air fryer", "rice cooker", "sink", "faucet",
+        "plate", "bowl", "cup", "mug", "coffee mug", "glass", "wine glass", "bottle",
+        "water bottle", "fork", "knife", "spoon", "chopsticks", "cooking pot", "frying pan",
+        "tray", "jar", "pitcher", "teapot", "cutting board", "trash can", "garbage bin",
+        "recycling bin", "paper towel", "sponge", "napkin", "spice rack", "breadbox"
+      ]
+    },
+    {
+      "id": "electronics",
+      "name": "Electronics, Lighting & HVAC",
+      "items": [
+        "tv", "television", "monitor", "computer", "desktop", "laptop", "tablet",
+        "smartphone", "cell phone", "keyboard", "computer mouse", "mouse pad", "printer",
+        "scanner", "speaker", "soundbar", "subwoofer", "headphones", "earbuds",
+        "microphone", "camera", "webcam", "router", "modem", "charger", "cable",
+        "power strip", "extension cord", "electrical outlet", "light switch",
+        "remote control", "game controller", "gaming console", "projector", "tv remote",
+        "ceiling fan", "standing fan", "desk fan", "air conditioner", "heater",
+        "radiator", "thermostat", "air purifier", "humidifier", "lamp", "table lamp",
+        "floor lamp", "desk lamp", "pendant light", "chandelier", "ceiling light",
+        "wall sconce", "light bulb", "smart speaker", "alarm clock"
+      ]
+    },
+    {
+      "id": "architecture",
+      "name": "Architecture, Structure & Decor",
+      "items": [
+        "door", "doorway", "door handle", "window", "window frame", "window sill",
+        "wall", "floor", "ceiling", "stairs", "staircase", "handrail", "railing",
+        "column", "pillar", "baseboard", "mirror", "wall mirror", "picture frame",
+        "photo frame", "painting", "poster", "artwork", "wall clock", "clock",
+        "shelf", "floating shelf", "wall shelf", "potted plant", "indoor plant",
+        "houseplant", "flower", "vase", "bouquet", "candle", "candle holder",
+        "sculpture", "figurine", "trophy", "globe", "aquarium", "fish tank",
+        "basket", "storage bin", "storage box", "cardboard box", "crate", "bin"
+      ]
+    },
+    {
+      "id": "office",
+      "name": "Office, Study, Bath & Personal",
+      "items": [
+        "desk", "office chair", "swivel chair", "whiteboard", "bulletin board",
+        "calendar", "notebook", "book", "magazine", "newspaper", "binder", "folder",
+        "pen", "pencil", "marker", "scissors", "stapler", "tape dispenser", "paper",
+        "envelope", "backpack", "bag", "handbag", "tote bag", "suitcase", "luggage",
+        "briefcase", "umbrella", "keys", "wallet", "watch", "glasses", "sunglasses",
+        "hat", "cap", "helmet", "jacket", "coat", "shirt", "shoe", "sneaker", "boot",
+        "slipper", "toilet", "bathtub", "shower", "shower curtain", "toothbrush",
+        "toothpaste", "soap", "shampoo bottle", "hair dryer", "comb", "tissue box",
+        "iron", "ironing board", "broom", "mop", "vacuum cleaner", "ladder",
+        "toolbox", "drill", "hammer", "teddy bear", "toy"
+      ]
+    },
+    {
+      "id": "people_outdoor",
+      "name": "People, Pets & Outdoor Items",
+      "items": [
+        "person", "man", "woman", "child", "dog", "cat", "bird", "horse", "sheep", "cow",
+        "bicycle", "motorcycle", "car", "bus", "truck", "boat", "airplane", "train",
+        "skateboard", "sports ball", "tennis racket", "baseball bat", "surfboard",
+        "frisbee", "kite", "skis", "snowboard", "traffic light", "stop sign",
+        "fire hydrant", "parking meter", "patio chair", "umbrella", "grill", "bicycle rack",
+        "apple", "banana", "orange", "sandwich", "pizza", "cake", "donut", "broccoli", "carrot"
+      ]
+    }
+  ]
+}

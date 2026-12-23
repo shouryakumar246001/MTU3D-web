@@ -26,6 +26,39 @@ const MIME_TYPES = {
 
 const SEARCH_LOG_LIMIT = 20;
 let searchHistory = [];
+let customTaxonomyItems = [];
+
+const TAXONOMY_PATH = path.join(ROOT_DIR, 'web', 'taxonomy.json');
+function loadBaseTaxonomy() {
+  try {
+    return JSON.parse(fs.readFileSync(TAXONOMY_PATH, 'utf-8'));
+  } catch {
+    return { version: '1.0', categories: [] };
+  }
+}
+
+function getMergedTaxonomy() {
+  const base = loadBaseTaxonomy();
+  const categories = Array.isArray(base.categories) ? [...base.categories] : [];
+  if (customTaxonomyItems.length > 0) {
+    categories.push({
+      id: 'custom',
+      name: 'Custom User Items',
+      items: [...customTaxonomyItems],
+    });
+  }
+  const allSet = new Set();
+  for (const cat of categories) {
+    for (const item of cat.items || []) allSet.add(item);
+  }
+  return {
+    version: base.version || '1.0',
+    description: base.description || '',
+    totalItems: allSet.size,
+    categories,
+    customItems: [...customTaxonomyItems],
+  };
+}
 
 function readJsonBody(req, maxBytes = 64 * 1024) {
   return new Promise((resolve, reject) => {
@@ -177,12 +210,12 @@ function getEnvironmentStatus(forceRefresh = false) {
     neuralInferenceReady: allNeuralReady,
     activeServices: {
       webServer: { label: 'Node.js Web Server', ok: true, detail: `HTTP server active on port ${PORT}` },
-      restApi: { label: 'REST APIs', ok: true, detail: '/api/paper, /api/status, /api/search-log' },
-      simEngine: { label: '3D Frontier & Visual Finder', ok: true, detail: '4-Task 3D Sim + Image/Video Target Matcher' },
+      restApi: { label: 'REST APIs', ok: true, detail: '/api/paper, /api/status, /api/taxonomy, /api/search-log' },
+      simEngine: { label: 'Multi-Model Room Scanner', ok: true, detail: 'COCO-SSD Mv2 + Tiling + MobileNet-1K + OWL-ViT' },
       repoSource: {
         label: 'MTU3D Source Modules',
         ok: fs.existsSync(path.join(ROOT_DIR, 'model', 'query3d_vle.py')),
-        detail: 'model/query3d_vle.py & hm3d-online/ loaded',
+        detail: `model/query3d_vle.py & ${getMergedTaxonomy().totalItems}-item taxonomy`,
       },
     },
     checks: {
@@ -234,6 +267,40 @@ const server = http.createServer((req, res) => {
     return sendJson(res, 200, getEnvironmentStatus(refresh));
   }
 
+  if (urlPath === '/api/taxonomy') {
+    return sendJson(res, 200, getMergedTaxonomy());
+  }
+
+  if (urlPath === '/api/taxonomy/custom') {
+    if (req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const item = String(body.item || '').trim().toLowerCase().slice(0, 48);
+          if (!item || item.length < 2) {
+            return sendJson(res, 400, { error: 'Item name must be at least 2 characters.' });
+          }
+          if (!customTaxonomyItems.includes(item)) {
+            customTaxonomyItems.push(item);
+            if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
+          }
+          return sendJson(res, 201, getMergedTaxonomy());
+        })
+        .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
+      return;
+    }
+    if (req.method === 'DELETE') {
+      const parsed = new URL(req.url || '/api/taxonomy/custom', `http://localhost:${PORT}`);
+      const target = (parsed.searchParams.get('item') || '').trim().toLowerCase();
+      if (target) {
+        customTaxonomyItems = customTaxonomyItems.filter((x) => x !== target);
+      } else {
+        customTaxonomyItems = [];
+      }
+      return sendJson(res, 200, getMergedTaxonomy());
+    }
+    return sendJson(res, 405, { error: 'Method not allowed' });
+  }
+
   if (urlPath === '/api/search-log') {
     if (req.method === 'GET') {
       return sendJson(res, 200, { items: searchHistory });
@@ -245,18 +312,23 @@ const server = http.createServer((req, res) => {
     if (req.method === 'POST') {
       readJsonBody(req)
         .then((body) => {
+          const allowedQueryTypes = new Set(['auto-detect', 'reference-image', 'text']);
+          const qType = allowedQueryTypes.has(body.queryType) ? body.queryType : 'reference-image';
           const entry = {
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             timestamp: new Date().toISOString(),
             mediaName: String(body.mediaName || 'Untitled').slice(0, 100),
             mediaType: body.mediaType === 'video' ? 'video' : 'image',
-            queryType: body.queryType === 'text' ? 'text' : 'reference-image',
-            queryLabel: String(body.queryLabel || '').slice(0, 120),
-            framesScanned: Number(body.framesScanned) || 1,
+            queryType: qType,
+            queryLabel: String(body.queryLabel || '').slice(0, 160),
+            framesScanned: Math.max(1, Number(body.framesScanned) || 1),
             bestConfidence: Math.max(0, Math.min(100, Math.round(Number(body.bestConfidence) || 0))),
             bestTimestampSec: body.bestTimestampSec != null ? Number(body.bestTimestampSec) : null,
-            detectionsCount: Number(body.detectionsCount) || 0,
-            engine: 'client-cv-hsv-edge-ncc',
+            detectionsCount: Math.max(0, Number(body.detectionsCount) || 0),
+            uniqueObjects: Array.isArray(body.uniqueObjects)
+              ? body.uniqueObjects.slice(0, 20).map((s) => String(s).slice(0, 40))
+              : [],
+            engine: String(body.engine || 'client-cv-hsv-edge-ncc').slice(0, 60),
           };
           searchHistory.unshift(entry);
           searchHistory = searchHistory.slice(0, SEARCH_LOG_LIMIT);
