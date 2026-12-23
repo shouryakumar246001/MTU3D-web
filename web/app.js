@@ -419,16 +419,16 @@
     const h = canvas3d.height;
     ctx3d.clearRect(0, 0, w, h);
 
-    // Ceiling & floor
+    // Ceiling & floor (monochrome obsidian slate)
     const ceilGrad = ctx3d.createLinearGradient(0, 0, 0, h / 2);
-    ceilGrad.addColorStop(0, '#090e0d');
-    ceilGrad.addColorStop(1, '#121b18');
+    ceilGrad.addColorStop(0, '#070708');
+    ceilGrad.addColorStop(1, '#121215');
     ctx3d.fillStyle = ceilGrad;
     ctx3d.fillRect(0, 0, w, h / 2);
 
     const floorGrad = ctx3d.createLinearGradient(0, h / 2, 0, h);
-    floorGrad.addColorStop(0, '#121916');
-    floorGrad.addColorStop(1, '#1d2823');
+    floorGrad.addColorStop(0, '#121215');
+    floorGrad.addColorStop(1, '#1f1f24');
     ctx3d.fillStyle = floorGrad;
     ctx3d.fillRect(0, h / 2, w, h / 2);
 
@@ -455,8 +455,8 @@
       zBuffer[i] = corrected;
       if (hitDist < MAX_RANGE) {
         const wallH = Math.min(h * 1.4, (h * 0.92) / Math.max(0.25, corrected));
-        const shade = Math.max(24, Math.floor(155 - corrected * 18));
-        ctx3d.fillStyle = `rgb(${Math.floor(shade * 0.72)}, ${shade}, ${Math.floor(shade * 0.85)})`;
+        const shade = Math.max(22, Math.floor(138 - corrected * 16));
+        ctx3d.fillStyle = `rgb(${shade}, ${shade}, ${Math.min(255, shade + 4)})`;
         ctx3d.fillRect(i * colW, (h - wallH) / 2, colW + 1, wallH);
       }
     }
@@ -486,54 +486,58 @@
       const bx = screenX - boxW / 2;
       const by = h / 2 + (h * 0.42) / Math.max(0.35, dist) - boxH;
 
-      // Detailed 3D furniture silhouette
-      ctx3d.globalAlpha = 0.92;
-      ctx3d.fillStyle = obj.color;
-      if (obj.category === 'sofa' || obj.category === 'armchair') {
-        ctx3d.fillRect(bx, by + boxH * 0.35, boxW, boxH * 0.65);
-        ctx3d.fillRect(bx + boxW * 0.08, by, boxW * 0.84, boxH * 0.42);
-        ctx3d.fillStyle = 'rgba(0,0,0,0.22)';
-        ctx3d.fillRect(bx, by + boxH * 0.35, boxW * 0.14, boxH * 0.65);
-        ctx3d.fillRect(bx + boxW * 0.86, by + boxH * 0.35, boxW * 0.14, boxH * 0.65);
-      } else if (obj.category === 'tv') {
-        ctx3d.fillStyle = '#1e293b';
-        ctx3d.fillRect(bx, by, boxW, boxH * 0.68);
-        ctx3d.fillStyle = obj.color;
-        ctx3d.fillRect(bx + 3, by + 3, Math.max(2, boxW - 6), Math.max(2, boxH * 0.68 - 6));
-        ctx3d.fillStyle = '#475569';
-        ctx3d.fillRect(bx + boxW * 0.38, by + boxH * 0.68, boxW * 0.24, boxH * 0.32);
-      } else if (obj.category === 'plant') {
-        ctx3d.fillStyle = '#92400e';
-        ctx3d.fillRect(bx + boxW * 0.25, by + boxH * 0.62, boxW * 0.5, boxH * 0.38);
-        ctx3d.fillStyle = obj.color;
-        ctx3d.beginPath();
-        ctx3d.arc(screenX, by + boxH * 0.4, boxW * 0.45, 0, Math.PI * 2);
-        ctx3d.fill();
-      } else if (obj.category === 'lamp') {
-        ctx3d.fillStyle = '#94a3b8';
-        ctx3d.fillRect(screenX - 2, by + boxH * 0.32, 4, boxH * 0.68);
-        ctx3d.fillStyle = obj.color;
-        ctx3d.beginPath();
-        ctx3d.moveTo(bx + boxW * 0.15, by + boxH * 0.35);
-        ctx3d.lineTo(bx + boxW * 0.85, by + boxH * 0.35);
-        ctx3d.lineTo(bx + boxW * 0.68, by);
-        ctx3d.lineTo(bx + boxW * 0.32, by);
-        ctx3d.closePath();
-        ctx3d.fill();
+      // Render real cropped photo billboard for objects from uploaded image/video!
+      ctx3d.globalAlpha = 0.95;
+      if (obj._img && obj._img.complete && obj._img.naturalWidth > 0) {
+        ctx3d.drawImage(obj._img, bx, by, boxW, boxH);
       } else {
-        ctx3d.fillRect(bx, by, boxW, boxH);
-        ctx3d.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx3d.fillRect(bx, by, boxW, Math.max(3, boxH * 0.12));
+        ctx3d.fillStyle = obj.color;
+        if (obj.category === 'sofa' || obj.category === 'armchair') {
+          ctx3d.fillRect(bx, by + boxH * 0.35, boxW, boxH * 0.65);
+          ctx3d.fillRect(bx + boxW * 0.08, by, boxW * 0.84, boxH * 0.42);
+          ctx3d.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx3d.fillRect(bx, by + boxH * 0.35, boxW * 0.14, boxH * 0.65);
+          ctx3d.fillRect(bx + boxW * 0.86, by + boxH * 0.35, boxW * 0.14, boxH * 0.65);
+        } else if (obj.category === 'tv') {
+          ctx3d.fillStyle = '#1e293b';
+          ctx3d.fillRect(bx, by, boxW, boxH * 0.68);
+          ctx3d.fillStyle = obj.color;
+          ctx3d.fillRect(bx + 3, by + 3, Math.max(2, boxW - 6), Math.max(2, boxH * 0.68 - 6));
+          ctx3d.fillStyle = '#475569';
+          ctx3d.fillRect(bx + boxW * 0.38, by + boxH * 0.68, boxW * 0.24, boxH * 0.32);
+        } else if (obj.category === 'plant') {
+          ctx3d.fillStyle = '#92400e';
+          ctx3d.fillRect(bx + boxW * 0.25, by + boxH * 0.62, boxW * 0.5, boxH * 0.38);
+          ctx3d.fillStyle = obj.color;
+          ctx3d.beginPath();
+          ctx3d.arc(screenX, by + boxH * 0.4, boxW * 0.45, 0, Math.PI * 2);
+          ctx3d.fill();
+        } else if (obj.category === 'lamp') {
+          ctx3d.fillStyle = '#94a3b8';
+          ctx3d.fillRect(screenX - 2, by + boxH * 0.32, 4, boxH * 0.68);
+          ctx3d.fillStyle = obj.color;
+          ctx3d.beginPath();
+          ctx3d.moveTo(bx + boxW * 0.15, by + boxH * 0.35);
+          ctx3d.lineTo(bx + boxW * 0.85, by + boxH * 0.35);
+          ctx3d.lineTo(bx + boxW * 0.68, by);
+          ctx3d.lineTo(bx + boxW * 0.32, by);
+          ctx3d.closePath();
+          ctx3d.fill();
+        } else {
+          ctx3d.fillRect(bx, by, boxW, boxH);
+          ctx3d.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx3d.fillRect(bx, by, boxW, Math.max(3, boxH * 0.12));
+        }
       }
       ctx3d.globalAlpha = 1;
 
       const conf = scoreObject(obj);
       const isTarget = conf >= 0.65;
-      ctx3d.strokeStyle = isTarget ? '#f5b942' : 'rgba(244, 244, 245, 0.45)';
-      ctx3d.lineWidth = isTarget ? 2.5 : 1.2;
+      ctx3d.strokeStyle = isTarget ? '#f5f5f7' : 'rgba(244, 244, 245, 0.42)';
+      ctx3d.lineWidth = isTarget ? 2.5 : 1.1;
       ctx3d.strokeRect(bx, by, boxW, boxH);
 
-      ctx3d.fillStyle = isTarget ? '#f5b942' : '#09090b';
+      ctx3d.fillStyle = isTarget ? '#f5f5f7' : '#09090b';
       const tagText = isTarget ? `TARGET: ${obj.category.toUpperCase()} (${conf.toFixed(2)})` : obj.category;
       ctx3d.font = 'bold 11px Consolas, monospace';
       const tw = ctx3d.measureText(tagText).width + 10;
@@ -574,27 +578,27 @@
     for (let y = 0; y < GRID_H; y++) {
       for (let x = 0; x < GRID_W; x++) {
         if (!sim.explored[y][x]) {
-          ctx2d.fillStyle = '#090d0c';
+          ctx2d.fillStyle = '#070709';
         } else if (sim.grid[y][x] === 1) {
-          ctx2d.fillStyle = '#3c4c45';
+          ctx2d.fillStyle = '#3f3f46';
         } else {
-          ctx2d.fillStyle = '#141e1b';
+          ctx2d.fillStyle = '#151518';
         }
         ctx2d.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
       }
     }
 
-    // Frontiers
+    // Frontiers (crisp white dots)
     for (const f of sim.frontiers) {
-      ctx2d.fillStyle = 'rgba(251, 191, 119, 0.85)';
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.72)';
       ctx2d.beginPath();
-      ctx2d.arc(f.x * cw, f.y * ch, 4.5, 0, Math.PI * 2);
+      ctx2d.arc(f.x * cw, f.y * ch, 4.0, 0, Math.PI * 2);
       ctx2d.fill();
     }
 
     // A* Path
     if (sim.path.length > 0) {
-      ctx2d.strokeStyle = '#f5b942';
+      ctx2d.strokeStyle = '#f5f5f7';
       ctx2d.lineWidth = 2;
       ctx2d.setLineDash([4, 3]);
       ctx2d.beginPath();
@@ -606,7 +610,7 @@
 
     // Trail
     if (sim.trail.length > 1) {
-      ctx2d.strokeStyle = 'rgba(244, 244, 245, 0.35)';
+      ctx2d.strokeStyle = 'rgba(244, 244, 245, 0.3)';
       ctx2d.lineWidth = 1.6;
       ctx2d.beginPath();
       ctx2d.moveTo(sim.trail[0].x * cw, sim.trail[0].y * ch);
@@ -624,8 +628,8 @@
       ctx2d.arc(obj.x * cw, obj.y * ch, obj.r * cw * 0.75, 0, Math.PI * 2);
       ctx2d.fill();
       if (isTarget) {
-        ctx2d.strokeStyle = '#f5b942';
-        ctx2d.lineWidth = 2;
+        ctx2d.strokeStyle = '#f5f5f7';
+        ctx2d.lineWidth = 2.2;
         ctx2d.stroke();
       }
     }
@@ -697,12 +701,59 @@
       .map(
         (o, idx) => `
         <button class="ref-card ${idx === 0 ? 'active' : ''}" type="button" data-id="${o.id}">
-          <div class="ref-swatch" style="background:${o.color}">${o.category.toUpperCase()}</div>
+          ${
+            o.thumb
+              ? `<img class="ref-thumb-img" src="${o.thumb}" alt="${o.label}">`
+              : `<div class="ref-swatch" style="background:${o.color}">${o.category.toUpperCase()}</div>`
+          }
           <span>${o.label}</span>
         </button>`
       )
       .join('');
   }
+
+  // Expose live sync hook for uploaded images & videos from Room Scanner (web/finder.js)
+  window.MTU3D_SYNC_UPLOADED_SCENE = function syncUploadedScene(payload, scrollToSim = false) {
+    if (!payload || !Array.isArray(payload.objects) || !payload.objects.length) return;
+
+    // Preload real object crop thumbnails so 3D view renders crisp image billboards
+    payload.objects.forEach((o) => {
+      if (o.thumb) {
+        const img = new Image();
+        img.onload = () => { if (sim && sim.scene === payload) render3D(); };
+        img.src = o.thumb;
+        o._img = img;
+      }
+    });
+
+    SCENES.uploaded = payload;
+    let opt = sceneSelect.querySelector('option[value="uploaded"]');
+    if (!opt) {
+      opt = document.createElement('option');
+      opt.value = 'uploaded';
+      sceneSelect.insertBefore(opt, sceneSelect.firstChild);
+    }
+    const kind = payload.mediaType === 'video' ? `Video · ${payload.frameCount}f` : 'Image';
+    opt.textContent = `Uploaded (${kind}): ${payload.mediaName} (${payload.objects.length} objs)`;
+    sceneSelect.value = 'uploaded';
+
+    const banner = document.getElementById('sim-synced-banner');
+    const bTitle = document.getElementById('sim-banner-title');
+    const bText = document.getElementById('sim-banner-text');
+    const bPill = document.getElementById('sim-banner-pill');
+    if (banner) banner.classList.add('sim-synced-active');
+    if (bTitle) bTitle.textContent = `Synced from ${payload.mediaType === 'video' ? 'Video' : 'Image'}`;
+    if (bText) bText.textContent = `"${payload.mediaName}" — ${payload.objects.length} detected objects mapped into 3D space with real crops.`;
+    if (bPill) bPill.textContent = payload.mediaType === 'video' ? `${payload.frameCount} frames → walkthrough` : 'Live 3D layout';
+
+    resetSim(true);
+    logMessage(`Synced "${payload.mediaName}" (${payload.objects.length} objects) from Room Scanner into 3D Simulator.`, 'success');
+
+    if (scrollToSim) {
+      const el = document.getElementById('simulator');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   function resetSim(repopulate = false) {
     stopAuto();
@@ -763,10 +814,10 @@
     }
   }
 
-  // Event wiring
-  document.querySelectorAll('.mode-tab').forEach((tab) => {
+  // Event wiring (scoped strictly to Simulator mode tabs, not Room Scanner tabs)
+  document.querySelectorAll('.mode-tab[data-mode]').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.mode-tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.mode-tab[data-mode]').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       mode = tab.dataset.mode;
       document.getElementById('mode-category').hidden = mode !== 'category';

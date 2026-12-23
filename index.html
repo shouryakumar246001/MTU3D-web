@@ -365,6 +365,7 @@
                   <span id="vf-inv-sub">No scan yet</span>
                 </div>
                 <div class="vf-inv-actions">
+                  <button id="vf-btn-send-sim" class="btn small primary" type="button" disabled>Open in 3D Simulator →</button>
                   <button id="vf-view-table" class="btn small vf-view-btn active" type="button">Table</button>
                   <button id="vf-view-frames" class="btn small vf-view-btn" type="button">By Frame</button>
                   <button id="vf-export-csv" class="btn small" type="button" disabled>CSV</button>
@@ -444,11 +445,11 @@
           <p>Online 3D raycast perception, frontier clustering, multi-modal target grounding, and A* planning directly in your browser.</p>
         </div>
 
-        <div class="sim-notice">
+        <div class="sim-notice" id="sim-synced-banner">
           <div>
-            <strong>Interactive Algorithmic Mode</strong> — Full PyTorch + MinkowskiEngine + HabitatSim neural checkpoints require the optional Linux + CUDA environment listed under <a href="#runtime" class="inline-link">Runtime</a>.
+            <strong id="sim-banner-title">Live Synced Scene</strong> — <span id="sim-banner-text">Upload an image or video in <a href="#visual-finder" class="inline-link">Room Scanner</a> to auto-build its 3D environment here, or explore a preset below.</span>
           </div>
-          <span class="pill">WASD / Arrows to steer</span>
+          <span class="pill" id="sim-banner-pill">WASD / Arrows to steer</span>
         </div>
 
         <div class="sim-shell">

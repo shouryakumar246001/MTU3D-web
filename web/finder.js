@@ -3,8 +3,8 @@
   const PATCH_DIM = 12;
 
   const CLASS_COLORS = [
-    '#f5b942', '#e4e4e7', '#60a5fa', '#34d399', '#f472b6',
-    '#a78bfa', '#38bdf8', '#fb923c', '#facc15', '#fb7185',
+    '#f5f5f7', '#d4d4d8', '#93c5fd', '#a1a1aa', '#e4e4e7',
+    '#c4b5fd', '#7dd3fc', '#cbd5e1', '#e2e8f0', '#a5b4fc',
   ];
 
   const COLOR_PROFILES = {
@@ -716,7 +716,7 @@
 
     const detections = classAwareNms(candidates, Math.min(topK, 8), 0.35).map((d) => ({
       ...d,
-      color: '#cbf36a',
+      color: '#f5f5f7',
       pos: describePosition(d, width, height),
     }));
     const hm = buildHeatmap(detections, width, height);
@@ -834,6 +834,7 @@
     const btnRun = document.getElementById('vf-btn-run');
     const btnCrop = document.getElementById('vf-btn-crop');
     const btnExport = document.getElementById('vf-btn-export');
+    const btnSendSim = document.getElementById('vf-btn-send-sim');
     const btnExportCsv = document.getElementById('vf-export-csv');
     const btnExportJson = document.getElementById('vf-export-json');
     const btnClearLog = document.getElementById('vf-clear-log');
@@ -1019,8 +1020,8 @@
           for (let gx = 0; gx < result.gridCols; gx++) {
             const v = result.heatmap[gy * result.gridCols + gx];
             if (v < 0.18) continue;
-            const alpha = Math.min(0.42, (v - 0.15) * 0.6);
-            viewerCtx.fillStyle = v > 0.55 ? `rgba(203, 243, 106, ${alpha})` : `rgba(110, 231, 183, ${alpha * 0.7})`;
+            const alpha = Math.min(0.38, (v - 0.15) * 0.55);
+            viewerCtx.fillStyle = v > 0.55 ? `rgba(255, 255, 255, ${alpha})` : `rgba(212, 212, 216, ${alpha * 0.7})`;
             viewerCtx.fillRect(gx * cw, gy * ch, cw + 0.5, ch + 0.5);
           }
         }
@@ -1029,7 +1030,7 @@
       if (result && chkBoxes.checked && result.detections.length > 0) {
         result.detections.forEach((d, idx) => {
           const isHighlighted = state.highlightDetIdx === idx;
-          const stroke = isHighlighted ? '#f5b942' : d.color || '#e4e4e7';
+          const stroke = isHighlighted ? '#ffffff' : d.color || '#e4e4e7';
           if (state.highlightDetIdx !== null && !isHighlighted) viewerCtx.globalAlpha = 0.32;
           viewerCtx.strokeStyle = stroke;
           viewerCtx.lineWidth = isHighlighted ? 3.5 : 2;
@@ -1052,7 +1053,7 @@
       if (state.mediaType === 'video') {
         viewerCtx.fillStyle = 'rgba(11, 16, 15, 0.82)';
         viewerCtx.fillRect(8, 8, 174, 22);
-        viewerCtx.fillStyle = '#cbf36a';
+        viewerCtx.fillStyle = '#f5f5f7';
         viewerCtx.font = 'bold 11px Consolas, monospace';
         viewerCtx.fillText(`FRAME ${state.activeFrameIdx + 1}/${state.frames.length} · ${formatTime(timestampSec)}`, 14, 23);
       }
@@ -1088,7 +1089,7 @@
             cyPct: d.pos.cyPct,
             wPct: d.pos.wPct,
             hPct: d.pos.hPct,
-            color: d.color || '#cbf36a',
+            color: d.color || '#f5f5f7',
             source: d.source || f.result.engineUsed || 'unknown',
           });
         });
@@ -1267,6 +1268,226 @@
       renderInventoryTable();
     }
 
+    function sampleDominantHex(imgData, bx, by, bw, bh) {
+      const { data, width, height } = imgData;
+      const x0 = Math.max(0, Math.floor(bx));
+      const y0 = Math.max(0, Math.floor(by));
+      const x1 = Math.min(width, Math.floor(bx + bw));
+      const y1 = Math.min(height, Math.floor(by + bh));
+      let rSum = 0, gSum = 0, bSum = 0, count = 0;
+      const step = Math.max(2, Math.floor(Math.min(x1 - x0, y1 - y0) / 14));
+      for (let y = y0; y < y1; y += step) {
+        for (let x = x0; x < x1; x += step) {
+          const idx = (y * width + x) * 4;
+          rSum += data[idx];
+          gSum += data[idx + 1];
+          bSum += data[idx + 2];
+          count++;
+        }
+      }
+      if (!count) return '#a1a1aa';
+      const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+      return `#${toHex(rSum / count)}${toHex(gSum / count)}${toHex(bSum / count)}`;
+    }
+
+    function cropThumbnail(srcCanvas, bx, by, bw, bh) {
+      const c = document.createElement('canvas');
+      c.width = 96;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(0, 0, c.width, c.height);
+      const sx = Math.max(0, bx), sy = Math.max(0, by);
+      const sw = Math.max(4, Math.min(srcCanvas.width - sx, bw));
+      const sh = Math.max(4, Math.min(srcCanvas.height - sy, bh));
+      ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.78);
+    }
+
+    // Build a fully navigable 24x18 3D simulator environment directly from the uploaded image or video!
+    function buildUploadedScenePayload() {
+      const GRID_W = 24;
+      const GRID_H = 18;
+      const walls = [];
+      const addWall = (x, y) => {
+        if (x >= 0 && x < GRID_W && y >= 0 && y < GRID_H) walls.push([x, y]);
+      };
+
+      // Outer perimeter
+      for (let x = 0; x < GRID_W; x++) { addWall(x, 0); addWall(x, GRID_H - 1); }
+      for (let y = 0; y < GRID_H; y++) { addWall(0, y); addWall(GRID_W - 1, y); }
+
+      const objects = [];
+      let start = { x: 2.5, y: 9.0, angle: 0 };
+
+      if (state.mediaType === 'video' && state.frames.length > 1) {
+        // Multi-zone walkthrough corridor matching video frame progression (F1 -> FN)
+        const framesWithDets = state.frames
+          .map((f, idx) => ({ f, idx, dets: f.result?.detections || [] }))
+          .filter((item) => item.dets.length > 0);
+
+        const zoneCount = framesWithDets.length > 6 ? 3 : 2;
+        if (zoneCount === 3) {
+          for (let y = 1; y < GRID_H - 1; y++) {
+            if (y < 7 || y > 10) addWall(8, y);
+            if (y < 7 || y > 10) addWall(16, y);
+          }
+        } else {
+          for (let y = 1; y < GRID_H - 1; y++) {
+            if (y < 7 || y > 10) addWall(12, y);
+          }
+        }
+
+        const wallSet = new Set(walls.map(([x, y]) => `${x},${y}`));
+        const seenInZone = new Set();
+
+        const pickFreeSpot = (tx, ty) => {
+          let bx = Math.max(1.8, Math.min(GRID_W - 1.8, tx));
+          let by = Math.max(1.8, Math.min(GRID_H - 1.8, ty));
+          for (let r = 0; r <= 4; r += 0.7) {
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+              const cx = bx + Math.cos(a) * r;
+              const cy = by + Math.sin(a) * r;
+              if (cx < 1.6 || cx > GRID_W - 1.6 || cy < 1.6 || cy > GRID_H - 1.6) continue;
+              if (wallSet.has(`${Math.floor(cx)},${Math.floor(cy)}`)) continue;
+              if (objects.every((o) => Math.hypot(o.x - cx, o.y - cy) >= 1.55)) {
+                return { x: cx, y: cy };
+              }
+            }
+          }
+          return { x: bx, y: by };
+        };
+
+        const perFrameTotal = Math.max(1, state.frames.length - 1);
+        framesWithDets.forEach(({ f, idx, dets }) => {
+          const zIdx = Math.min(zoneCount - 1, Math.floor((idx / Math.max(1, perFrameTotal)) * zoneCount));
+          const zoneW = (GRID_W - 2) / zoneCount;
+          const zoneX0 = 1 + zIdx * zoneW;
+          const topDets = [...dets].sort((a, b) => b.score - a.score).slice(0, 4);
+
+          topDets.forEach((d, dIdx) => {
+            if (objects.length >= 16) return;
+            const normLabel = String(d.label || 'object').trim().toLowerCase();
+            const key = `${zIdx}:${normLabel}`;
+            if (seenInZone.has(key)) return;
+            seenInZone.add(key);
+
+            const cx = d.pos ? d.pos.cxPct / 100 : (d.x + d.w / 2) / f.canvas.width;
+            const cy = d.pos ? d.pos.cyPct / 100 : (d.y + d.h / 2) / f.canvas.height;
+            const rawX = zoneX0 + 1.1 + cx * Math.max(2.5, zoneW - 2.2);
+            const rawY = 2.0 + cy * (GRID_H - 4.0);
+            const spot = pickFreeSpot(rawX, rawY);
+            const area = ((d.pos?.wPct || 16) * (d.pos?.hPct || 16)) / 10000;
+            const r = Math.max(0.32, Math.min(0.75, 0.34 + Math.sqrt(area) * 0.9));
+            const h = Math.max(0.45, Math.min(1.0, 0.48 + ((d.pos?.hPct || 25) / 100) * 0.65));
+            const zoneLabel = d.pos?.zone || 'Center';
+            const cleanTitle = normLabel.replace(/\b\w/g, (c) => c.toUpperCase());
+
+            objects.push({
+              id: `up-v-${idx}-${dIdx}`,
+              category: normLabel,
+              label: `${cleanTitle} (F${idx + 1})`,
+              desc: `${normLabel} detected in frame ${idx + 1} at ${zoneLabel.toLowerCase()}`,
+              color: sampleDominantHex(f.imgData, d.x, d.y, d.w, d.h),
+              thumb: cropThumbnail(f.canvas, d.x, d.y, d.w, d.h),
+              x: Number(spot.x.toFixed(2)),
+              y: Number(spot.y.toFixed(2)),
+              r: Number(r.toFixed(2)),
+              h: Number(h.toFixed(2)),
+              frameNum: idx + 1,
+              timestamp: formatTime(f.timestampSec),
+              confidence: Math.round(d.score * 100),
+              zone: zoneLabel,
+            });
+          });
+        });
+
+        start = { x: 2.2, y: 9.0, angle: 0 };
+      } else {
+        // Single uploaded image -> preserve exact left/right and top/bottom spatial layout!
+        const frame = state.frames[state.activeFrameIdx] || state.frames[0];
+        if (!frame || !frame.result) return null;
+        const dets = [...(frame.result.detections || [])].sort((a, b) => b.score - a.score).slice(0, 14);
+        if (!dets.length) return null;
+
+        // Add subtle side partitions that echo room framing without blocking sightlines
+        addWall(1, 5); addWall(2, 5);
+        addWall(GRID_W - 2, 5); addWall(GRID_W - 3, 5);
+
+        const wallSet = new Set(walls.map(([x, y]) => `${x},${y}`));
+        const pickFreeSpot = (tx, ty) => {
+          let bx = Math.max(2.2, Math.min(GRID_W - 2.2, tx));
+          let by = Math.max(2.0, Math.min(GRID_H - 3.8, ty));
+          for (let r = 0; r <= 4.5; r += 0.7) {
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+              const cx = bx + Math.cos(a) * r;
+              const cy = by + Math.sin(a) * r;
+              if (cx < 2.0 || cx > GRID_W - 2.0 || cy < 1.8 || cy > GRID_H - 3.5) continue;
+              if (wallSet.has(`${Math.floor(cx)},${Math.floor(cy)}`)) continue;
+              if (objects.every((o) => Math.hypot(o.x - cx, o.y - cy) >= 1.75)) {
+                return { x: cx, y: cy };
+              }
+            }
+          }
+          return { x: bx, y: by };
+        };
+
+        dets.forEach((d, dIdx) => {
+          const normLabel = String(d.label || 'object').trim().toLowerCase();
+          const cx = d.pos ? d.pos.cxPct / 100 : (d.x + d.w / 2) / frame.canvas.width;
+          const cy = d.pos ? d.pos.cyPct / 100 : (d.y + d.h / 2) / frame.canvas.height;
+          // Top of image -> deeper into the room (smaller y); left/right -> x
+          const rawX = 2.6 + cx * (GRID_W - 5.2);
+          const rawY = 2.3 + cy * (GRID_H - 6.8);
+          const spot = pickFreeSpot(rawX, rawY);
+          const area = ((d.pos?.wPct || 16) * (d.pos?.hPct || 16)) / 10000;
+          const r = Math.max(0.34, Math.min(0.8, 0.36 + Math.sqrt(area) * 0.95));
+          const h = Math.max(0.45, Math.min(1.0, 0.48 + ((d.pos?.hPct || 25) / 100) * 0.65));
+          const zoneLabel = d.pos?.zone || 'Center';
+          const cleanTitle = normLabel.replace(/\b\w/g, (c) => c.toUpperCase());
+
+          objects.push({
+            id: `up-i-${dIdx}`,
+            category: normLabel,
+            label: cleanTitle,
+            desc: `${normLabel} at ${zoneLabel.toLowerCase()} (${Math.round(cx * 100)}%, ${Math.round(cy * 100)}%)`,
+            color: sampleDominantHex(frame.imgData, d.x, d.y, d.w, d.h),
+            thumb: cropThumbnail(frame.canvas, d.x, d.y, d.w, d.h),
+            x: Number(spot.x.toFixed(2)),
+            y: Number(spot.y.toFixed(2)),
+            r: Number(r.toFixed(2)),
+            h: Number(h.toFixed(2)),
+            frameNum: 1,
+            timestamp: '00:00.0',
+            confidence: Math.round(d.score * 100),
+            zone: zoneLabel,
+          });
+        });
+
+        start = { x: GRID_W / 2, y: GRID_H - 2.4, angle: -Math.PI / 2 };
+      }
+
+      if (!objects.length) return null;
+      return {
+        name: `Uploaded: ${state.mediaName}`,
+        mediaName: state.mediaName,
+        mediaType: state.mediaType,
+        frameCount: state.frames.length,
+        walls,
+        start,
+        objects,
+      };
+    }
+
+    function syncSceneToSimulator(scrollToSim = false) {
+      const payload = buildUploadedScenePayload();
+      if (!payload) return;
+      if (btnSendSim) btnSendSim.disabled = false;
+      if (typeof window.MTU3D_SYNC_UPLOADED_SCENE === 'function') {
+        window.MTU3D_SYNC_UPLOADED_SCENE(payload, scrollToSim);
+      }
+    }
+
     async function saveSearchLog(entry) {
       try {
         const res = await fetch('/api/search-log', {
@@ -1431,6 +1652,7 @@
       btnRun.disabled = false;
       renderActiveFrame();
       renderResultsPanel();
+      syncSceneToSimulator(false);
 
       const allRows = collectAllRows();
       const uniqueObjects = [...new Set(allRows.map((r) => r.label))];
@@ -1762,6 +1984,10 @@
       a.href = viewerCanvas.toDataURL('image/png');
       a.click();
     });
+
+    if (btnSendSim) {
+      btnSendSim.addEventListener('click', () => syncSceneToSimulator(true));
+    }
 
     btnExportCsv.addEventListener('click', () => {
       const rows = collectAllRows();
