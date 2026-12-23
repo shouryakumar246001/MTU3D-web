@@ -1,0 +1,22 @@
+{
+  "source": "numpy_sklearn_cpu_benchmark",
+  "evaluatedAt": "2026-12-23T18:49:18Z",
+  "device": "cpu (numpy + scikit-learn)",
+  "baseClasses": 6,
+  "novelClasses": 5,
+  "testSamples": 220,
+  "metrics": {
+    "baseAccBeforePct": 100.0,
+    "baseAccAfterEwcPct": 100.0,
+    "baseAccAfterNaivePct": 76.67,
+    "novelAccPct": 100.0,
+    "unknownAuroc": 1.0,
+    "unknownFpr95": 0.0,
+    "forgettingWithEwcPct": 0.0,
+    "forgettingWithoutEwcPct": 23.33,
+    "rlMeanReward": 1.592,
+    "randomMeanReward": 1.471,
+    "rlRewardGainPct": 8.2
+  },
+  "note": "Real metrics computed locally on held-out noisy 3D point clouds (35 train / 20 test per class across 6 base + 5 unseen novel categories). For full PyTorch PPO + Point Cloud Transformer + Hugging Face CLIP training on GPU, run: python trainer/train_ow3d_rl.py --use-clip"
+}

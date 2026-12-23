@@ -144,3 +144,7 @@ tmp
 !web/assets/*.png
 *.avi
 *.npy
+data/state/ow3d_memory.json
+data/state/search_history.json
+data/state/custom_taxonomy.json
+data/state/*.pt

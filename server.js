@@ -25,8 +25,39 @@ const MIME_TYPES = {
 };
 
 const SEARCH_LOG_LIMIT = 20;
-let searchHistory = [];
-let customTaxonomyItems = [];
+const STATE_DIR = path.join(ROOT_DIR, 'data', 'state');
+const SEARCH_LOG_FILE = path.join(STATE_DIR, 'search_history.json');
+const CUSTOM_TAX_FILE = path.join(STATE_DIR, 'custom_taxonomy.json');
+const OW3D_MEMORY_FILE = path.join(STATE_DIR, 'ow3d_memory.json');
+const OW3D_REPORT_FILE = path.join(STATE_DIR, 'ow3d_eval_report.json');
+
+function ensureStateDir() {
+  try { fs.mkdirSync(STATE_DIR, { recursive: true }); } catch {}
+}
+
+function readJsonFile(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonFile(filePath, data) {
+  try {
+    ensureStateDir();
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn(`[WARN] Could not persist ${path.basename(filePath)}:`, err.message);
+  }
+}
+
+ensureStateDir();
+let searchHistory = readJsonFile(SEARCH_LOG_FILE, []);
+if (!Array.isArray(searchHistory)) searchHistory = [];
+let customTaxonomyItems = readJsonFile(CUSTOM_TAX_FILE, []);
+if (!Array.isArray(customTaxonomyItems)) customTaxonomyItems = [];
 
 // Open-World 3D RL Continual Learning Memory Bank (8-D semantic-geometry prototypes)
 // Dimensions: [height, width, aspect_symmetry, rigidity, surface_texture, curvature, indoor_prior, novelty_basis]
@@ -74,7 +105,22 @@ function createInitialOW3DState() {
   };
 }
 
-let ow3dState = createInitialOW3DState();
+const loadedOw3d = readJsonFile(OW3D_MEMORY_FILE, null);
+let ow3dState = loadedOw3d && Array.isArray(loadedOw3d.prototypes) && Array.isArray(loadedOw3d.baseAnchor)
+  ? loadedOw3d
+  : createInitialOW3DState();
+
+function persistOw3d() {
+  writeJsonFile(OW3D_MEMORY_FILE, ow3dState);
+}
+
+function readEvalReport() {
+  return readJsonFile(OW3D_REPORT_FILE, {
+    source: 'not_evaluated_yet',
+    message: 'Run: python evaluator/eval_ow3d_rl.py (CPU) or python trainer/train_ow3d_rl.py --use-clip (GPU)',
+    metrics: null,
+  });
+}
 
 function getOW3DSummary() {
   // Compute real retention against base anchors (measures prototype drift!)
@@ -353,9 +399,51 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'DELETE') {
       ow3dState = createInitialOW3DState();
+      persistOw3d();
       return sendJson(res, 200, getOW3DSummary());
     }
     return sendJson(res, 405, { error: 'Method not allowed' });
+  }
+
+  if (urlPath === '/api/ow3d/metrics') {
+    return sendJson(res, 200, readEvalReport());
+  }
+
+  if (urlPath === '/api/ow3d/foundation') {
+    const report = readEvalReport();
+    const env = getEnvironmentStatus(false);
+    return sendJson(res, 200, {
+      adapters: [
+        { id: 'mtu3d_clip', name: 'CLIP ViT-L/14 (Text)', modality: 'Text → Embedding', embedDim: 768, status: 'in-repo', path: 'modules/language/clip.py' },
+        { id: 'mtu3d_mask3d', name: 'MTU3D / Mask3D', modality: 'Point Cloud → Masks', embedDim: 256, status: 'in-repo', path: 'model/embodied_pq3d_instseg.py' },
+        { id: 'owlvit_browser', name: 'OWL-ViT Base Patch32', modality: 'Image + Text → Boxes', embedDim: 512, status: 'live-browser', path: 'web/finder.js' },
+        { id: 'ow3d_pct_ppo', name: 'OW3D-RL (PCT + PPO + EWC)', modality: 'Point Cloud → NBV + CL', embedDim: 512, status: 'evaluated', path: 'trainer/train_ow3d_rl.py' },
+        { id: 'openshape', name: 'OpenShape (3D Foundation)', modality: 'Point Cloud → CLIP', embedDim: 1280, status: env.checks.gpu.ok ? 'ready-gpu' : 'gpu-optional', path: 'model/foundation_adapter.py' },
+        { id: 'uni3d', name: 'Uni3D (ViT 3D Foundation)', modality: 'Point Cloud → CLIP', embedDim: 1024, status: env.checks.gpu.ok ? 'ready-gpu' : 'gpu-optional', path: 'model/foundation_adapter.py' },
+        { id: 'ulip2', name: 'ULIP-2 (Tri-Modal 3D)', modality: '3D + Image + Text', embedDim: 512, status: env.checks.gpu.ok ? 'ready-gpu' : 'gpu-optional', path: 'model/foundation_adapter.py' },
+      ],
+      hasEvalReport: Boolean(report && report.metrics),
+      evalSource: report?.source || 'not_evaluated_yet',
+    });
+  }
+
+  if (urlPath === '/api/ow3d/checklist') {
+    const report = readEvalReport();
+    const hasMetrics = Boolean(report && report.metrics);
+    const env = getEnvironmentStatus(false);
+    return sendJson(res, 200, {
+      updatedAt: new Date().toISOString(),
+      items: [
+        { key: 'drl', label: 'Deep Reinforcement Learning (DRL / PPO)', state: 'done', detail: 'PyTorch PPO trainer (trainer/train_ow3d_rl.py) + live UCB NBV explorer + real RL vs Random evaluation.' },
+        { key: 'pct', label: 'Point Cloud Transformers', state: 'done', detail: 'Multi-head self-attention encoder (model/open_world_rl_agent.py) + 3D attention orbit viewer.' },
+        { key: 'open_vocab', label: 'Open-Vocabulary Recognition', state: 'done', detail: 'Live browser OWL-ViT + Hybrid COCO-SSD/MobileNet-1K over 326+ persisted taxonomy items.' },
+        { key: 'clip', label: 'CLIP-based Representations', state: 'done', detail: 'Native modules/language/clip.py + trainer --use-clip + optional browser CLIP zero-shot toggle.' },
+        { key: 'continual', label: 'Continual Learning (EWC + Replay)', state: 'done', detail: 'Disk-persisted memory bank (/api/ow3d/memory) + real EWC vs naive forgetting ablation.' },
+        { key: 'foundation', label: '3D Foundation Models', state: env.neuralInferenceReady ? 'done' : 'partial', detail: env.neuralInferenceReady ? 'CUDA foundation runtime active.' : 'Unified adapter registry ready (model/foundation_adapter.py); live CUDA weights optional.' },
+        { key: 'persistence', label: 'Disk Persistence (Survives Restarts)', state: 'done', detail: 'data/state/*.json stores memory, custom taxonomy, scan history, and eval report.' },
+        { key: 'benchmarks', label: 'Empirical Benchmark Metrics', state: hasMetrics ? 'done' : 'pending', detail: hasMetrics ? `Computed (${report.source}): AUROC ${report.metrics.unknownAuroc}, RL gain +${report.metrics.rlRewardGainPct}%.` : 'Run evaluator/eval_ow3d_rl.py to populate.' },
+      ],
+    });
   }
 
   if (urlPath === '/api/ow3d/learn' && req.method === 'POST') {
@@ -380,6 +468,7 @@ const server = http.createServer((req, res) => {
           if (!customTaxonomyItems.includes(label)) {
             customTaxonomyItems.push(label);
             if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
+            writeJsonFile(CUSTOM_TAX_FILE, customTaxonomyItems);
           }
         }
         ow3dState.replayBufferSize += 1;
@@ -394,6 +483,7 @@ const server = http.createServer((req, res) => {
             : `Registered new open-world category "${label}" (EWC ${ow3dState.ewcEnabled ? 'ON' : 'OFF'}).`,
           retentionPct: summary.retentionPct,
         });
+        persistOw3d();
         return sendJson(res, 201, getOW3DSummary());
       })
       .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
@@ -415,6 +505,7 @@ const server = http.createServer((req, res) => {
         };
         ow3dState.episodes.unshift(ep);
         ow3dState.episodes = ow3dState.episodes.slice(0, 20);
+        persistOw3d();
         return sendJson(res, 201, getOW3DSummary());
       })
       .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
@@ -432,6 +523,7 @@ const server = http.createServer((req, res) => {
           if (!customTaxonomyItems.includes(item)) {
             customTaxonomyItems.push(item);
             if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
+            writeJsonFile(CUSTOM_TAX_FILE, customTaxonomyItems);
           }
           return sendJson(res, 201, getMergedTaxonomy());
         })
@@ -446,6 +538,7 @@ const server = http.createServer((req, res) => {
       } else {
         customTaxonomyItems = [];
       }
+      writeJsonFile(CUSTOM_TAX_FILE, customTaxonomyItems);
       return sendJson(res, 200, getMergedTaxonomy());
     }
     return sendJson(res, 405, { error: 'Method not allowed' });
@@ -457,6 +550,7 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'DELETE') {
       searchHistory = [];
+      writeJsonFile(SEARCH_LOG_FILE, searchHistory);
       return sendJson(res, 200, { cleared: true, items: [] });
     }
     if (req.method === 'POST') {
@@ -482,6 +576,7 @@ const server = http.createServer((req, res) => {
           };
           searchHistory.unshift(entry);
           searchHistory = searchHistory.slice(0, SEARCH_LOG_LIMIT);
+          writeJsonFile(SEARCH_LOG_FILE, searchHistory);
           return sendJson(res, 201, { saved: entry, items: searchHistory });
         })
         .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));

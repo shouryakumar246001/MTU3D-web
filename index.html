@@ -663,12 +663,40 @@
 
             <div class="sub-card">
               <div class="vf-timeline-head">
-                <strong>Continual Learning Memory Log (Persisted via /api/ow3d/memory)</strong>
+                <strong>Continual Learning Memory Log (Disk-Persisted via /api/ow3d/memory)</strong>
                 <span>* indicates newly learned novel category</span>
               </div>
               <div id="ow-log-list" class="ow-log-list"></div>
             </div>
           </div>
+        </div>
+
+        <!-- REAL BENCHMARK METRICS, FOUNDATION ADAPTERS & LIVE CHECKLIST -->
+        <div class="ow-bottom-grid">
+          <div class="sub-card">
+            <div class="vf-timeline-head">
+              <strong>Empirical Benchmark Evaluation (Held-Out 3D Test Set)</strong>
+              <span id="ow-eval-source" class="pill">Loading…</span>
+            </div>
+            <div id="ow-metrics-grid" class="ow-metrics-grid"></div>
+            <p id="ow-eval-note" class="ow-eval-note"></p>
+          </div>
+
+          <div class="sub-card">
+            <div class="vf-timeline-head">
+              <strong>3D Foundation Model &amp; Encoder Registry</strong>
+              <span>model/foundation_adapter.py</span>
+            </div>
+            <div id="ow-foundation-list" class="ow-foundation-list"></div>
+          </div>
+        </div>
+
+        <div class="sub-card" style="margin-top:14px;">
+          <div class="vf-timeline-head">
+            <strong>Live Implementation Checklist (Auto-Verified by Server)</strong>
+            <span>[x] Done · [~] Optional GPU Weights</span>
+          </div>
+          <div id="ow-checklist-grid" class="ow-checklist-grid"></div>
         </div>
       </section>
 

@@ -566,6 +566,73 @@
       renderUI();
     }
 
+    async function loadBenchmarkPanel() {
+      const sourceEl = document.getElementById('ow-eval-source');
+      const metricsEl = document.getElementById('ow-metrics-grid');
+      const noteEl = document.getElementById('ow-eval-note');
+      const foundEl = document.getElementById('ow-foundation-list');
+      const checkEl = document.getElementById('ow-checklist-grid');
+
+      try {
+        const [mRes, fRes, cRes] = await Promise.all([
+          fetch('/api/ow3d/metrics'),
+          fetch('/api/ow3d/foundation'),
+          fetch('/api/ow3d/checklist'),
+        ]);
+        if (mRes.ok && metricsEl) {
+          const r = await mRes.json();
+          if (r.metrics) {
+            const m = r.metrics;
+            if (sourceEl) sourceEl.textContent = r.device || r.source;
+            const cards = [
+              { lbl: 'Base Acc (Before CL)', val: `${m.baseAccBeforePct}%` },
+              { lbl: 'Base Acc (With EWC)', val: `${m.baseAccAfterEwcPct}%` },
+              { lbl: 'Base Acc (No EWC)', val: `${m.baseAccAfterNaivePct}%` },
+              { lbl: 'Novel Class Acc', val: `${m.novelAccPct}%` },
+              { lbl: 'Unknown AUROC', val: Number(m.unknownAuroc).toFixed(4) },
+              { lbl: 'Unknown FPR@95', val: Number(m.unknownFpr95).toFixed(4) },
+              { lbl: 'Forgetting (EWC)', val: `${m.forgettingWithEwcPct}%` },
+              { lbl: 'Forgetting (Naive)', val: `${m.forgettingWithoutEwcPct}%` },
+              { lbl: 'RL vs Random Gain', val: `${m.rlRewardGainPct >= 0 ? '+' : ''}${m.rlRewardGainPct}%` },
+            ];
+            metricsEl.innerHTML = cards.map((c) => `
+              <div class="ow-metric-tile">
+                <span>${escapeHtml(c.lbl)}</span>
+                <strong>${escapeHtml(c.val)}</strong>
+              </div>`).join('');
+            if (noteEl) noteEl.textContent = r.note || '';
+          } else if (metricsEl) {
+            if (sourceEl) sourceEl.textContent = 'Not evaluated yet';
+            metricsEl.innerHTML = `<div class="ow-eval-note">${escapeHtml(r.message || '')}</div>`;
+          }
+        }
+        if (fRes.ok && foundEl) {
+          const f = await fRes.json();
+          foundEl.innerHTML = (f.adapters || []).map((a) => `
+            <div class="ow-found-row">
+              <div>
+                <strong>${escapeHtml(a.name)}</strong>
+                <small>${escapeHtml(a.modality)} · ${a.embedDim}-D · <code>${escapeHtml(a.path)}</code></small>
+              </div>
+              <span class="vf-src-badge">${escapeHtml(a.status)}</span>
+            </div>`).join('');
+        }
+        if (cRes.ok && checkEl) {
+          const c = await cRes.json();
+          checkEl.innerHTML = (c.items || []).map((it) => {
+            const mark = it.state === 'done' ? '[x]' : it.state === 'partial' ? '[~]' : '[ ]';
+            return `<div class="ow-check-row ${it.state === 'done' ? 'is-done' : ''}">
+              <span class="ow-check-mark">${mark}</span>
+              <div>
+                <strong>${escapeHtml(it.label)}</strong>
+                <small>${escapeHtml(it.detail)}</small>
+              </div>
+            </div>`;
+          }).join('');
+        }
+      } catch {}
+    }
+
     // Smooth orbit animation loop
     function animate() {
       if (!state.dragging) {
@@ -636,6 +703,7 @@
     // Boot
     resetObjectEpisode();
     loadMemory();
+    loadBenchmarkPanel();
     animate();
   }
 
