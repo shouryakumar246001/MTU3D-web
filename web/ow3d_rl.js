@@ -160,6 +160,12 @@
     if (!root) return;
 
     const objSelect = document.getElementById('ow-object-select');
+    const imgInput = document.getElementById('ow-img-input');
+    const imgDrop = document.getElementById('ow-img-drop');
+    const imgPreviewWrap = document.getElementById('ow-img-preview-wrap');
+    const imgPreview = document.getElementById('ow-img-preview');
+    const imgNameEl = document.getElementById('ow-img-name');
+    const imgStatusEl = document.getElementById('ow-img-status');
     const threshSlider = document.getElementById('ow-thresh');
     const threshVal = document.getElementById('ow-thresh-val');
     const ewcToggle = document.getElementById('ow-ewc-toggle');
@@ -303,6 +309,7 @@
           z: z2,
           seen: p.seen,
           patchId: p.patchId,
+          rgb: p.rgb || null,
           r: Math.max(1.4, (p.seen ? 2.8 : 1.7) * persp),
         };
       });
@@ -333,13 +340,20 @@
         }
       }
 
-      // Depth-sorted monochrome point cloud rendering
+      // Depth-sorted point cloud rendering (renders real RGB colors for uploaded images!)
       projected.sort((a, b) => a.z - b.z);
       for (const p of projected) {
         if (p.seen) {
-          const lum = Math.min(255, Math.max(145, Math.round(190 + p.z * 55)));
-          const isFocus = p.patchId === state.attentionPatch;
-          pctCtx.fillStyle = isFocus ? '#ffffff' : `rgba(${lum},${lum},${lum},0.92)`;
+          if (p.rgb) {
+            const isFocus = p.patchId === state.attentionPatch;
+            pctCtx.fillStyle = isFocus
+              ? '#ffffff'
+              : `rgba(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]},0.95)`;
+          } else {
+            const lum = Math.min(255, Math.max(145, Math.round(190 + p.z * 55)));
+            const isFocus = p.patchId === state.attentionPatch;
+            pctCtx.fillStyle = isFocus ? '#ffffff' : `rgba(${lum},${lum},${lum},0.92)`;
+          }
         } else {
           pctCtx.fillStyle = 'rgba(113,113,122,0.34)';
         }
@@ -514,7 +528,9 @@
 
     function resetObjectEpisode() {
       stopEpisode();
-      state.pts = generatePointCloud(state.selectedObj.shape);
+      state.pts = state.selectedObj.customPts
+        ? state.selectedObj.customPts.map((p) => ({ ...p, seen: false }))
+        : generatePointCloud(state.selectedObj.shape);
       state.visitedViews = new Set();
       state.activeView = 0;
       state.stepCount = 0;
@@ -524,6 +540,181 @@
       state.visitedViews.add(0);
       learnInput.value = state.selectedObj.knownBase ? '' : state.selectedObj.category;
       renderUI();
+    }
+
+    // Real 2D Image -> 3D RGB Point Cloud + 8-D Semantic-Geometry Descriptor
+    function buildPointCloudFromImage(img) {
+      const workW = 96;
+      const workH = Math.max(48, Math.round((img.height / Math.max(1, img.width)) * workW));
+      const c = document.createElement('canvas');
+      c.width = workW;
+      c.height = workH;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, workW, workH);
+      const { data } = ctx.getImageData(0, 0, workW, workH);
+
+      // Estimate background color from image corners
+      const cornerCoords = [[1, 1], [workW - 2, 1], [1, workH - 2], [workW - 2, workH - 2]];
+      let bgR = 0, bgG = 0, bgB = 0;
+      for (const [cx, cy] of cornerCoords) {
+        const idx = (cy * workW + cx) * 4;
+        bgR += data[idx]; bgG += data[idx + 1]; bgB += data[idx + 2];
+      }
+      bgR /= 4; bgG /= 4; bgB /= 4;
+
+      const pts = [];
+      let edgeSum = 0, satSum = 0, lumSum = 0, lumSq = 0, fgCount = 0;
+      let minX = workW, maxX = 0, minY = workH, maxY = 0;
+      const step = Math.max(2, Math.floor(Math.sqrt((workW * workH) / 340)));
+
+      for (let y = 1; y < workH - 1; y += step) {
+        for (let x = 1; x < workW - 1; x += step) {
+          const idx = (y * workW + x) * 4;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+          const idxR = (y * workW + (x + 1)) * 4;
+          const idxD = ((y + 1) * workW + x) * 4;
+          const lumR = (0.299 * data[idxR] + 0.587 * data[idxR + 1] + 0.114 * data[idxR + 2]) / 255;
+          const lumD = (0.299 * data[idxD] + 0.587 * data[idxD + 1] + 0.114 * data[idxD + 2]) / 255;
+          const grad = Math.hypot(lumR - lum, lumD - lum);
+
+          const bgDist = Math.hypot(r - bgR, g - bgG, b - bgB) / 441.67;
+          const nx = (x / workW - 0.5) * 1.9;
+          const ny = -(y / workH - 0.5) * (1.9 * (workH / workW));
+          const radial = Math.max(0, 1 - Math.hypot(x / workW - 0.5, y / workH - 0.5) * 1.55);
+
+          // Foreground relief estimation (keeps object silhouette + strong edges)
+          const isFg = bgDist > 0.14 || grad > 0.08 || radial > 0.25;
+          if (!isFg) continue;
+
+          fgCount++;
+          edgeSum += grad;
+          lumSum += lum;
+          lumSq += lum * lum;
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          satSum += mx === 0 ? 0 : (mx - mn) / mx;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+
+          const zFront = (lum * 0.42 + grad * 0.9 + radial * 0.45) - 0.35;
+          // Mirror subtle back-shell point so 360° orbit has real 3D volume
+          pts.push({ x: nx, y: ny, z: zFront, rgb: [r, g, b] });
+          if (pts.length < 440 && (fgCount % 3 === 0)) {
+            pts.push({ x: nx * 0.92, y: ny * 0.92, z: -Math.abs(zFront) * 0.55 - 0.12, rgb: [Math.round(r * 0.72), Math.round(g * 0.72), Math.round(b * 0.72)] });
+          }
+        }
+      }
+
+      // Assign 12 spatial Transformer patch tokens
+      const patches = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        patches.push({ x: Math.cos(a) * 0.45, y: ((i % 3) - 1) * 0.35, z: Math.sin(a) * 0.45 });
+      }
+      const cloud = pts.map((p) => {
+        let bestP = 0, bestD = Infinity;
+        for (let i = 0; i < patches.length; i++) {
+          const d = Math.hypot(p.x - patches[i].x, p.y - patches[i].y, p.z - patches[i].z);
+          if (d < bestD) { bestD = d; bestP = i; }
+        }
+        return { ...p, patchId: bestP, seen: false };
+      });
+
+      const n = Math.max(1, fgCount);
+      const meanLum = lumSum / n;
+      const lumStd = Math.sqrt(Math.max(0, lumSq / n - meanLum * meanLum));
+      const boxW = Math.max(0.15, (maxX - minX) / workW);
+      const boxH = Math.max(0.15, (maxY - minY) / workH);
+      const meanEdge = Math.min(1, (edgeSum / n) * 4.5);
+      const meanSat = satSum / n;
+      const aspectSym = Math.min(1, Math.min(boxW, boxH) / Math.max(boxW, boxH));
+
+      const vec = normVec([
+        boxH,
+        boxW,
+        aspectSym,
+        Math.min(1, 0.35 + meanEdge * 0.65),
+        Math.min(1, lumStd * 2.2),
+        Math.min(1, 0.25 + meanSat * 0.8),
+        Math.min(1, 0.45 + meanLum * 0.45),
+        Math.min(1, 0.65 + (1 - aspectSym) * 0.35),
+      ]);
+
+      return { cloud, vec };
+    }
+
+    async function tryAutoSuggestLabel(imgEl) {
+      try {
+        if (!window.cocoSsd) return null;
+        const model = await window.cocoSsd.load({ base: 'mobilenet_v2' });
+        const preds = await model.detect(imgEl, 3, 0.25);
+        if (preds && preds.length) {
+          preds.sort((a, b) => b.score - a.score);
+          return { label: preds[0].class.toLowerCase(), score: preds[0].score };
+        }
+      } catch {}
+      return null;
+    }
+
+    async function handleUploadedImage(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        imgPreview.src = url;
+        imgNameEl.textContent = file.name;
+        imgStatusEl.textContent = 'Lifting image → 3D point cloud…';
+        imgPreviewWrap.hidden = false;
+
+        const { cloud, vec } = buildPointCloudFromImage(img);
+        const suggestedName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().toLowerCase().slice(0, 32) || 'uploaded object';
+
+        const uploadedObj = {
+          id: 'uploaded_ow3d',
+          name: `Uploaded: ${file.name}`,
+          category: suggestedName,
+          knownBase: false,
+          shape: 'uploaded',
+          vec,
+          customPts: cloud,
+        };
+
+        const idx = OBJECT_CATALOG.findIndex((o) => o.id === 'uploaded_ow3d');
+        if (idx >= 0) OBJECT_CATALOG[idx] = uploadedObj;
+        else OBJECT_CATALOG.unshift(uploadedObj);
+
+        let opt = objSelect.querySelector('option[value="uploaded_ow3d"]');
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = 'uploaded_ow3d';
+          objSelect.insertBefore(opt, objSelect.firstChild);
+        }
+        opt.textContent = `Uploaded: ${file.name} (${cloud.length} pts)`;
+        objSelect.value = 'uploaded_ow3d';
+        state.selectedObj = uploadedObj;
+
+        resetObjectEpisode();
+        imgStatusEl.textContent = `${cloud.length} 3D pts lifted · Checking AI label…`;
+
+        // Try neural label suggestion via COCO-SSD if loaded in browser
+        const aiHint = await tryAutoSuggestLabel(img);
+        if (aiHint) {
+          uploadedObj.category = aiHint.label;
+          learnInput.value = aiHint.label;
+          imgStatusEl.textContent = `${cloud.length} 3D pts · AI hint: ${aiHint.label} (${Math.round(aiHint.score * 100)}%)`;
+        } else {
+          learnInput.value = suggestedName;
+          imgStatusEl.textContent = `${cloud.length} 3D pts · Ready for RL exploration`;
+        }
+        renderUI();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      };
+      img.onerror = () => {
+        imgStatusEl.textContent = 'Could not decode image file.';
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
     }
 
     async function runEpisode() {
@@ -656,6 +847,18 @@
     window.addEventListener('mouseup', () => { state.dragging = false; });
 
     // Events
+    if (imgDrop && imgInput) {
+      imgDrop.addEventListener('click', () => imgInput.click());
+      imgInput.addEventListener('change', (e) => handleUploadedImage(e.target.files?.[0]));
+      imgDrop.addEventListener('dragover', (e) => { e.preventDefault(); imgDrop.classList.add('drag'); });
+      imgDrop.addEventListener('dragleave', () => imgDrop.classList.remove('drag'));
+      imgDrop.addEventListener('drop', (e) => {
+        e.preventDefault();
+        imgDrop.classList.remove('drag');
+        handleUploadedImage(e.dataTransfer.files?.[0]);
+      });
+    }
+
     objSelect.addEventListener('change', () => {
       state.selectedObj = OBJECT_CATALOG.find((o) => o.id === objSelect.value) || OBJECT_CATALOG[0];
       resetObjectEpisode();

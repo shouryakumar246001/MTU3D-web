@@ -632,7 +632,23 @@
           <!-- LEFT: Controls & RL Policy -->
           <aside class="panel ow-controls">
             <div class="control-group">
-              <label class="control-label" for="ow-object-select">3D Object Instance</label>
+              <span class="control-label">Upload Image for 3D Recognition</span>
+              <input id="ow-img-input" type="file" accept="image/*" hidden>
+              <button id="ow-img-drop" class="vf-dropzone vf-dropzone-sm" type="button">
+                <strong>Drop or click to upload image</strong>
+                <span>Lifts photo into 3D point cloud</span>
+              </button>
+              <div id="ow-img-preview-wrap" class="ow-img-preview-wrap" hidden>
+                <img id="ow-img-preview" alt="Uploaded object preview">
+                <div class="ow-img-meta">
+                  <strong id="ow-img-name">image.png</strong>
+                  <span id="ow-img-status">Ready for RL scan</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="ow-object-select">Or Select 3D Object Instance</label>
               <select id="ow-object-select" class="select"></select>
             </div>
 
