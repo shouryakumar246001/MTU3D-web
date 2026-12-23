@@ -494,6 +494,14 @@
             </div>
 
             <div class="control-group">
+              <label class="control-label" for="policy-select">Exploration Policy</label>
+              <select id="policy-select" class="select">
+                <option value="mtu3d" selected>MTU3D (Info-Gain − Distance)</option>
+                <option value="nearest">Nearest Frontier (Greedy)</option>
+              </select>
+            </div>
+
+            <div class="control-group">
               <label class="control-label" for="speed-select">Simulation Speed</label>
               <select id="speed-select" class="select">
                 <option value="220">1× (Normal)</option>
@@ -503,9 +511,10 @@
             </div>
 
             <div class="control-group">
-              <div class="sim-actions">
+              <div class="sim-actions sim-actions-3">
                 <button id="btn-play" class="btn primary" type="button">Start Exploration</button>
                 <button id="btn-step" class="btn small" type="button">Step +1</button>
+                <button id="btn-scan" class="btn small" type="button">360° Scan</button>
                 <button id="btn-reset" class="btn small" type="button">Reset</button>
               </div>
             </div>
@@ -515,17 +524,41 @@
             <div class="viewports">
               <div class="viewport-card">
                 <div class="viewport-head">
-                  <strong>3D First-Person View</strong>
-                  <span id="cam-status">FOV 90° · Depth Raycast</span>
+                  <strong>3D First-Person Sensor</strong>
+                  <div class="sim-sensor-tabs" role="tablist" aria-label="Sensor modality">
+                    <button class="sim-sensor-tab active" data-sensor="rgb" type="button">RGB</button>
+                    <button class="sim-sensor-tab" data-sensor="depth" type="button">Depth</button>
+                    <button class="sim-sensor-tab" data-sensor="semantic" type="button">Seg</button>
+                  </div>
                 </div>
-                <canvas id="canvas-3d" class="sim-canvas" width="640" height="360"></canvas>
+                <div class="sim-canvas-wrap">
+                  <canvas id="canvas-3d" class="sim-canvas" width="640" height="360"></canvas>
+                  <div id="sim-goal-overlay" class="sim-goal-overlay" hidden>
+                    <div class="sim-goal-badge" id="sim-goal-badge">GOAL REACHED</div>
+                    <strong id="sim-goal-title">Target Grounded</strong>
+                    <span id="sim-goal-stats">SPL 0.00 · 0 steps · 0.0m</span>
+                  </div>
+                </div>
+                <div class="sim-vp-foot">
+                  <span id="cam-status">FOV 90° · DDA Raycast</span>
+                  <span>RGB-D Embodied Camera</span>
+                </div>
               </div>
               <div class="viewport-card">
                 <div class="viewport-head">
                   <strong>2D Occupancy &amp; Frontiers</strong>
                   <span id="map-status">A* Planner Ready</span>
                 </div>
-                <canvas id="canvas-2d" class="sim-canvas" width="480" height="360"></canvas>
+                <div class="sim-canvas-wrap">
+                  <canvas id="canvas-2d" class="sim-canvas sim-canvas-2d" width="480" height="360"></canvas>
+                </div>
+                <div class="sim-map-legend">
+                  <span><i class="lg-agent"></i>Agent</span>
+                  <span><i class="lg-front"></i>Frontier</span>
+                  <span><i class="lg-path"></i>A* Path</span>
+                  <span><i class="lg-target"></i>Target</span>
+                  <span class="sim-legend-hint">Click cell to navigate</span>
+                </div>
               </div>
             </div>
 
@@ -536,6 +569,13 @@
               <div class="tele-box"><span>Explored</span><strong id="tel-explored">0%</strong></div>
               <div class="tele-box"><span>Seen</span><strong id="tel-objects">0</strong></div>
               <div class="tele-box"><span>SPL</span><strong id="tel-spl">—</strong></div>
+            </div>
+
+            <div class="sim-seen-bar">
+              <span class="sim-seen-label">Perceived Objects</span>
+              <div id="sim-seen-chips" class="sim-seen-chips">
+                <span class="sim-seen-empty">Scanning field of view…</span>
+              </div>
             </div>
 
             <div class="log-box" id="sim-log" aria-live="polite"></div>
