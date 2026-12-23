@@ -18,6 +18,7 @@
         <span>MTU3D</span>
       </a>
       <nav class="nav" aria-label="Main navigation">
+        <a href="#open-world-rl">Open-World RL</a>
         <a href="#visual-finder">Room Scanner</a>
         <a href="#simulator">3D Simulator</a>
         <a href="#benchmarks">Benchmarks</a>
@@ -542,6 +543,135 @@
         </div>
       </section>
 
+      <!-- OPEN-WORLD 3D OBJECT RECOGNITION USING REINFORCEMENT LEARNING LAB -->
+      <section id="open-world-rl" class="section-block">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Open-World 3D RL Research Lab</div>
+            <h2>Open-World 3D Object Recognition Using Reinforcement Learning</h2>
+          </div>
+          <p>Actively explore unfamiliar 3D point clouds via a DRL Next-Best-View policy, detect <b>unknown</b> categories in a CLIP-aligned space, and continually learn new objects with EWC replay protection.</p>
+        </div>
+
+        <div class="ow-research-grid">
+          <article class="ow-brief-card">
+            <span class="ow-brief-tag">Research Problem</span>
+            <p>Closed-set 3D detectors are restricted to predefined categories and fail when real-world scenes contain unfamiliar objects that must be recognized, distinguished, and learned online.</p>
+          </article>
+          <article class="ow-brief-card">
+            <span class="ow-brief-tag">Research Objective</span>
+            <p>Use Reinforcement Learning to actively inspect novel 3D objects, flag unknown categories via open-set cosine rejection, and continually learn new classes without catastrophic forgetting.</p>
+          </article>
+          <article class="ow-brief-card">
+            <span class="ow-brief-tag">Core Techniques</span>
+            <div class="ow-tech-chips">
+              <span class="ow-tech-chip">Deep RL (PPO / Actor-Critic)</span>
+              <span class="ow-tech-chip">Point Cloud Transformer</span>
+              <span class="ow-tech-chip">Open-Vocabulary</span>
+              <span class="ow-tech-chip">CLIP Representations</span>
+              <span class="ow-tech-chip">Continual Learning (EWC)</span>
+              <span class="ow-tech-chip">3D Foundation Models</span>
+            </div>
+          </article>
+          <article class="ow-brief-card">
+            <span class="ow-brief-tag">PyTorch Reference</span>
+            <p>Full training &amp; inference architecture implemented in <code>model/open_world_rl_agent.py</code> and wired to live continual memory APIs (<code>/api/ow3d/*</code>).</p>
+          </article>
+        </div>
+
+        <div class="ow-kpi-strip">
+          <div class="ow-kpi"><span>Known Classes</span><strong id="ow-kpi-known">6</strong></div>
+          <div class="ow-kpi"><span>Novel Learned</span><strong id="ow-kpi-novel">0</strong></div>
+          <div class="ow-kpi"><span>Base Retention</span><strong id="ow-kpi-retention">100.0%</strong></div>
+          <div class="ow-kpi"><span>Replay Buffer</span><strong id="ow-kpi-replay">202</strong></div>
+          <div class="ow-kpi"><span>Point Coverage</span><strong id="ow-kpi-cov">0%</strong></div>
+          <div class="ow-kpi"><span>Pred. Entropy</span><strong id="ow-kpi-entropy">1.00</strong></div>
+        </div>
+
+        <div class="ow-shell">
+          <!-- LEFT: Controls & RL Policy -->
+          <aside class="panel ow-controls">
+            <div class="control-group">
+              <label class="control-label" for="ow-object-select">3D Object Instance</label>
+              <select id="ow-object-select" class="select"></select>
+            </div>
+
+            <div class="control-group">
+              <div class="vf-slider-row">
+                <label for="ow-thresh">Open-World Threshold τ: <b id="ow-thresh-val">0.90</b></label>
+                <input id="ow-thresh" type="range" min="65" max="98" step="1" value="90">
+              </div>
+              <label class="ow-toggle-line">
+                <input id="ow-ewc-toggle" type="checkbox" checked>
+                <span>EWC Fisher Regularization (Anti-Forgetting)</span>
+              </label>
+            </div>
+
+            <div class="control-group">
+              <div class="sim-actions">
+                <button id="ow-btn-run" class="btn primary" type="button">Run RL Episode</button>
+                <button id="ow-btn-step" class="btn small" type="button">Step NBV</button>
+                <button id="ow-btn-reset-obj" class="btn small" type="button">Reset Object</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label">DRL Next-Best-View Policy (Q-Values)</span>
+              <div id="ow-vp-list" class="ow-vp-list"></div>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label">Continual Learning — Teach Category</span>
+              <div class="ow-learn-row">
+                <input id="ow-learn-input" class="input" type="text" placeholder="e.g. quadcopter drone">
+                <button id="ow-btn-learn" class="btn small primary" type="button">Learn</button>
+              </div>
+              <button id="ow-btn-reset-mem" class="btn small" type="button" style="width:100%;margin-top:8px;">Reset Memory Bank to Base 6</button>
+            </div>
+          </aside>
+
+          <!-- RIGHT: Point Cloud Transformer Viewport, Reward Curve & Prototype Memory -->
+          <div class="ow-main-col">
+            <div id="ow-pred-banner" class="ow-pred-banner is-unknown">
+              <div>
+                <strong>UNKNOWN CATEGORY FLAGGED</strong>
+                <span>Initializing Point Cloud Transformer &amp; CLIP prototype memory…</span>
+              </div>
+              <span class="pill">Ready to Learn</span>
+            </div>
+
+            <div class="ow-viewports">
+              <div class="viewport-card">
+                <div class="viewport-head">
+                  <strong>Point Cloud Transformer (3D Attention)</strong>
+                  <span>Drag to orbit · White = observed</span>
+                </div>
+                <canvas id="ow-pct-canvas" class="ow-canvas" width="600" height="330"></canvas>
+              </div>
+              <div class="viewport-card">
+                <div class="viewport-head">
+                  <strong>DRL Reward Curve</strong>
+                  <span>R = 1.6·IG + 0.9·Nov + ΔH − 0.08</span>
+                </div>
+                <canvas id="ow-reward-canvas" class="ow-canvas-sm" width="380" height="220"></canvas>
+                <div class="ow-sim-box">
+                  <div class="control-label" style="margin-bottom:8px;">CLIP Prototype Cosine Similarity</div>
+                  <div id="ow-sim-list" class="ow-sim-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sub-card">
+              <div class="vf-timeline-head">
+                <strong>Continual Learning Memory Log (Persisted via /api/ow3d/memory)</strong>
+                <span>* indicates newly learned novel category</span>
+              </div>
+              <div id="ow-log-list" class="ow-log-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- BENCHMARKS -->
       <section id="benchmarks" class="section-block">
         <div class="section-head">
@@ -627,5 +757,6 @@
 
   <script src="web/app.js"></script>
   <script src="web/finder.js"></script>
+  <script src="web/ow3d_rl.js"></script>
 </body>
 </html>
