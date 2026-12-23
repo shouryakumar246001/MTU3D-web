@@ -529,21 +529,21 @@
 
       const conf = scoreObject(obj);
       const isTarget = conf >= 0.65;
-      ctx3d.strokeStyle = isTarget ? '#cbf36a' : 'rgba(110, 231, 183, 0.55)';
+      ctx3d.strokeStyle = isTarget ? '#f5b942' : 'rgba(244, 244, 245, 0.45)';
       ctx3d.lineWidth = isTarget ? 2.5 : 1.2;
       ctx3d.strokeRect(bx, by, boxW, boxH);
 
-      ctx3d.fillStyle = isTarget ? '#cbf36a' : '#0b100f';
+      ctx3d.fillStyle = isTarget ? '#f5b942' : '#09090b';
       const tagText = isTarget ? `TARGET: ${obj.category.toUpperCase()} (${conf.toFixed(2)})` : obj.category;
       ctx3d.font = 'bold 11px Consolas, monospace';
       const tw = ctx3d.measureText(tagText).width + 10;
       ctx3d.fillRect(bx, Math.max(6, by - 18), tw, 16);
-      ctx3d.fillStyle = isTarget ? '#0b100f' : '#6ee7b7';
+      ctx3d.fillStyle = isTarget ? '#09090b' : '#f4f4f5';
       ctx3d.fillText(tagText, bx + 5, Math.max(18, by - 6));
     }
 
     // HUD Crosshair & Heading Compass
-    ctx3d.strokeStyle = 'rgba(203, 243, 106, 0.45)';
+    ctx3d.strokeStyle = 'rgba(245, 245, 247, 0.4)';
     ctx3d.lineWidth = 1;
     ctx3d.beginPath();
     ctx3d.moveTo(w / 2 - 8, h / 2);
@@ -553,9 +553,9 @@
     ctx3d.stroke();
 
     const deg = Math.round((((sim.agent.angle * 180) / Math.PI) % 360 + 360) % 360);
-    ctx3d.fillStyle = 'rgba(11, 16, 15, 0.72)';
+    ctx3d.fillStyle = 'rgba(9, 9, 11, 0.78)';
     ctx3d.fillRect(w / 2 - 42, 8, 84, 20);
-    ctx3d.fillStyle = '#cbf36a';
+    ctx3d.fillStyle = '#f5f5f7';
     ctx3d.font = 'bold 11px Consolas, monospace';
     ctx3d.textAlign = 'center';
     ctx3d.fillText(`HDG ${deg}°`, w / 2, 22);
@@ -594,7 +594,7 @@
 
     // A* Path
     if (sim.path.length > 0) {
-      ctx2d.strokeStyle = '#cbf36a';
+      ctx2d.strokeStyle = '#f5b942';
       ctx2d.lineWidth = 2;
       ctx2d.setLineDash([4, 3]);
       ctx2d.beginPath();
@@ -606,7 +606,7 @@
 
     // Trail
     if (sim.trail.length > 1) {
-      ctx2d.strokeStyle = 'rgba(110, 231, 183, 0.45)';
+      ctx2d.strokeStyle = 'rgba(244, 244, 245, 0.35)';
       ctx2d.lineWidth = 1.6;
       ctx2d.beginPath();
       ctx2d.moveTo(sim.trail[0].x * cw, sim.trail[0].y * ch);
@@ -624,21 +624,21 @@
       ctx2d.arc(obj.x * cw, obj.y * ch, obj.r * cw * 0.75, 0, Math.PI * 2);
       ctx2d.fill();
       if (isTarget) {
-        ctx2d.strokeStyle = '#cbf36a';
+        ctx2d.strokeStyle = '#f5b942';
         ctx2d.lineWidth = 2;
         ctx2d.stroke();
       }
     }
 
     // Agent FOV cone + marker
-    ctx2d.fillStyle = 'rgba(203, 243, 106, 0.14)';
+    ctx2d.fillStyle = 'rgba(245, 245, 247, 0.12)';
     ctx2d.beginPath();
     ctx2d.moveTo(sim.agent.x * cw, sim.agent.y * ch);
     ctx2d.arc(sim.agent.x * cw, sim.agent.y * ch, MAX_RANGE * cw * 0.55, sim.agent.angle - FOV / 2, sim.agent.angle + FOV / 2);
     ctx2d.closePath();
     ctx2d.fill();
 
-    ctx2d.fillStyle = '#cbf36a';
+    ctx2d.fillStyle = '#f5f5f7';
     ctx2d.beginPath();
     ctx2d.arc(sim.agent.x * cw, sim.agent.y * ch, 5.5, 0, Math.PI * 2);
     ctx2d.fill();
@@ -939,7 +939,7 @@
     try {
       const res = await fetch(`/api/status${refresh ? '?refresh=1' : ''}`);
       const data = await res.json();
-      heroPill.textContent = data.neuralInferenceReady ? 'Neural Runtime Ready' : 'Interactive Simulator Active';
+      heroPill.innerHTML = data.neuralInferenceReady ? '<i></i>NEURAL READY' : '<i></i>ACTIVE';
 
       activeEl.innerHTML = Object.values(data.activeServices || {})
         .map(
@@ -967,9 +967,41 @@
         )
         .join('');
     } catch {
-      heroPill.textContent = 'Static Mode';
+      heroPill.innerHTML = '<i></i>STATIC';
       gridEl.innerHTML = '<div class="status-item">Run <code>node server.js</code> to inspect local PyTorch, CUDA, and checkpoint status.</div>';
     }
+  }
+
+  // Bento Hero quick search & "+ Add Item" triggers
+  const bentoSearch = document.getElementById('bento-quick-search');
+  if (bentoSearch) {
+    bentoSearch.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const q = bentoSearch.value.trim();
+      const vocabCard = document.getElementById('vf-vocab-card');
+      const vocabSearch = document.getElementById('vf-vocab-search');
+      if (vocabCard) {
+        vocabCard.open = true;
+        if (vocabSearch) {
+          vocabSearch.value = q;
+          vocabSearch.dispatchEvent(new Event('input'));
+        }
+        vocabCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }
+
+  const bentoAddBtn = document.getElementById('bento-add-vocab-btn');
+  if (bentoAddBtn) {
+    bentoAddBtn.addEventListener('click', () => {
+      const vocabCard = document.getElementById('vf-vocab-card');
+      const newItem = document.getElementById('vf-vocab-new-item');
+      if (vocabCard) {
+        vocabCard.open = true;
+        vocabCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => newItem && newItem.focus(), 350);
+      }
+    });
   }
 
   document.getElementById('btn-copy-bibtex').addEventListener('click', async () => {

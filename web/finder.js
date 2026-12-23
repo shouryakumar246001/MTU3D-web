@@ -3,8 +3,8 @@
   const PATCH_DIM = 12;
 
   const CLASS_COLORS = [
-    '#cbf36a', '#6ee7b7', '#60a5fa', '#fbbf77', '#f472b6',
-    '#a78bfa', '#34d399', '#38bdf8', '#facc15', '#fb7185',
+    '#f5b942', '#e4e4e7', '#60a5fa', '#34d399', '#f472b6',
+    '#a78bfa', '#38bdf8', '#fb923c', '#facc15', '#fb7185',
   ];
 
   const COLOR_PROFILES = {
@@ -906,6 +906,12 @@
       const q = (vocabSearchEl.value || '').trim().toLowerCase();
       if (vocabCountEl) vocabCountEl.textContent = `${totalItems} object classes across ${categories.length} categories + COCO-80 + ImageNet-1K`;
       if (vocabInlineEl && totalItems > 0) vocabInlineEl.textContent = `${totalItems}-item`;
+      const bentoKpiClasses = document.getElementById('bento-kpi-classes');
+      const bentoOnlineKpi = document.getElementById('bento-online-kpi');
+      const bentoClassesPill = document.getElementById('bento-classes-pill');
+      if (bentoKpiClasses && totalItems > 0) bentoKpiClasses.textContent = String(totalItems);
+      if (bentoOnlineKpi && totalItems > 0) bentoOnlineKpi.textContent = `${totalItems} Online`;
+      if (bentoClassesPill && totalItems > 0) bentoClassesPill.textContent = `Classes: ${totalItems}`;
 
       const html = categories
         .map((cat) => {
@@ -1023,7 +1029,7 @@
       if (result && chkBoxes.checked && result.detections.length > 0) {
         result.detections.forEach((d, idx) => {
           const isHighlighted = state.highlightDetIdx === idx;
-          const stroke = isHighlighted ? '#cbf36a' : d.color || '#6ee7b7';
+          const stroke = isHighlighted ? '#f5b942' : d.color || '#e4e4e7';
           if (state.highlightDetIdx !== null && !isHighlighted) viewerCtx.globalAlpha = 0.32;
           viewerCtx.strokeStyle = stroke;
           viewerCtx.lineWidth = isHighlighted ? 3.5 : 2;
@@ -1036,7 +1042,7 @@
             const ly = Math.max(0, d.y - 18);
             viewerCtx.fillStyle = stroke;
             viewerCtx.fillRect(d.x, ly, tw, 17);
-            viewerCtx.fillStyle = '#0b100f';
+            viewerCtx.fillStyle = '#09090b';
             viewerCtx.fillText(label, d.x + 5, ly + 12);
           }
           viewerCtx.globalAlpha = 1;
@@ -1284,6 +1290,8 @@
     }
 
     function renderHistory(items) {
+      const bentoScansCount = document.getElementById('bento-scans-count');
+      if (bentoScansCount) bentoScansCount.textContent = String(items.length);
       if (!items.length) {
         historyList.innerHTML = '<div class="vf-hist-empty">No scans logged yet.</div>';
         return;

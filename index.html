@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b100f">
-  <title>MTU3D — Move to Understand a 3D Scene (Interactive Research Site)</title>
+  <meta name="theme-color" content="#060607">
+  <title>MTU3D — Embodied 3D Scene Understanding &amp; Vision Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="web/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
       <a class="brand" href="#top">
-        <span class="brand-mark">M3D</span>
+        <span class="brand-mark">M3</span>
         <span>MTU3D</span>
       </a>
       <nav class="nav" aria-label="Main navigation">
-        <a href="#visual-finder">Upload Finder</a>
+        <a href="#visual-finder">Room Scanner</a>
         <a href="#simulator">3D Simulator</a>
-        <a href="#paper">Paper</a>
-        <a href="#architecture">Architecture</a>
         <a href="#benchmarks">Benchmarks</a>
+        <a href="#architecture">Pipeline</a>
+        <a href="#paper">Paper</a>
         <a href="#runtime">Runtime</a>
         <a class="nav-cta" href="https://arxiv.org/abs/2507.04047" target="_blank" rel="noreferrer">arXiv ↗</a>
       </nav>
@@ -28,52 +31,223 @@
 
   <main id="top">
     <div class="wrap">
-      <section class="hero">
-        <div class="badge-row">
-          <span class="pill lime">ICCV 2025</span>
-          <span class="pill">arXiv:2507.04047</span>
-          <span class="pill" id="hero-mode-pill">Checking local runtime…</span>
+      <!-- BENTO COMMAND HERO (Matching reference aesthetic) -->
+      <section class="bento-hero" aria-label="MTU3D Overview Dashboard">
+        <!-- LEFT COLUMN -->
+        <div class="bento-col bento-left">
+          <div class="bento-card bento-admin">
+            <div class="bento-label">Research Lead</div>
+            <div class="admin-row">
+              <div class="admin-avatar-wrap">
+                <div class="admin-avatar">ZZ</div>
+                <i class="status-dot emerald"></i>
+              </div>
+              <div class="admin-meta">
+                <strong>Ziyu Zhu &amp; Team</strong>
+                <span>ICCV 2025 · Embodied AI</span>
+              </div>
+              <a class="icon-circle" href="#runtime" title="Open Local Runtime Inspector" aria-label="Runtime Inspector">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m8 10 3 2-3 2"/><path d="M13 14h3"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <div class="bento-card bento-node">
+            <div class="bento-label">Active Workspace</div>
+            <div class="node-title">MTU3D / Spatial Hub</div>
+            <div class="node-visual">
+              <img src="web/assets/node-spatial.jpg" alt="Dark monochrome 3D spatial LiDAR room scan">
+              <span class="float-pill float-tl" id="bento-latency">Mode: Local AI</span>
+              <span class="float-pill float-br" id="bento-classes-pill">Classes: 326</span>
+            </div>
+            <div class="node-footer">
+              <div>
+                <div class="bento-label-xs">Vocabulary Ready</div>
+                <div class="node-kpi" id="bento-online-kpi">326 Online</div>
+              </div>
+              <div class="avatar-stack" aria-hidden="true">
+                <span class="stack-dot s1">C</span>
+                <span class="stack-dot s2">M</span>
+                <span class="stack-dot s3">O</span>
+                <span class="stack-count">3+</span>
+              </div>
+            </div>
+          </div>
         </div>
-        <h1><span>Move to Understand</span> a 3D Scene: Bridging Visual Grounding and Exploration for Efficient and Versatile Embodied Navigation</h1>
-        <div class="authors" id="authors-list">
-          Ziyu Zhu, Xilin Wang, Yixuan Li, Zhuofan Zhang, Xiaojian Ma, Yixin Chen, Baoxiong Jia, Wei Liang, Qian Yu, Zhidong Deng, Siyuan Huang, Qing Li
+
+        <!-- CENTER COLUMN -->
+        <div class="bento-col bento-center">
+          <div class="bento-card bento-featured">
+            <img class="featured-art" src="web/assets/hero-abstract.jpg" alt="" aria-hidden="true">
+            <div class="featured-scrim" aria-hidden="true"></div>
+
+            <div class="featured-content">
+              <div class="featured-top">
+                <div class="author-pill">
+                  <span class="author-dot">M</span>
+                  <span>arXiv:2507.04047</span>
+                </div>
+                <div class="featured-top-right">
+                  <span class="amber-pill" id="hero-mode-pill"><i></i>CHECKING</span>
+                  <a class="icon-circle glass-light" href="https://huggingface.co/bigai/MTU3D" target="_blank" rel="noreferrer" title="Official Checkpoints on Hugging Face" aria-label="Checkpoints">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                  </a>
+                </div>
+              </div>
+
+              <div class="featured-tags">
+                <span class="soft-tag">3D Visual Grounding</span>
+                <span class="soft-tag">Active Exploration</span>
+              </div>
+
+              <h1 class="featured-title">Move to Understand<br>a 3D Scene Model</h1>
+
+              <div class="featured-meta">
+                <div class="meta-item">
+                  <span class="meta-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                  </span>
+                  <div>
+                    <small>Publication</small>
+                    <strong>ICCV 2025 · Official</strong>
+                  </div>
+                </div>
+                <div class="meta-item">
+                  <span class="meta-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  </span>
+                  <div>
+                    <small>Benchmarks</small>
+                    <strong>OVON · GOAT · SG3D · A-EQA</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="featured-footer">
+                <div class="featured-actions">
+                  <a class="btn primary" href="#visual-finder">Open Room Scanner</a>
+                  <a class="btn ghost" href="#simulator">3D Simulator</a>
+                  <a class="btn ghost" href="https://www.arxiv.org/abs/2507.04047" target="_blank" rel="noreferrer">Paper ↗</a>
+                </div>
+                <div class="featured-authors-mini">
+                  <span id="authors-count-note"><strong>12 authors</strong> · BIGAI &amp; Tsinghua</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bento-card bento-integrations">
+            <div class="integ-head">
+              <h2>Active Modules</h2>
+              <button class="pill-btn" id="bento-add-vocab-btn" type="button">+ Add Item</button>
+            </div>
+            <div class="integ-chips">
+              <a class="integ-chip" href="#visual-finder">
+                <i class="ic ic-blue"></i><span>COCO-SSD Mv2</span>
+              </a>
+              <a class="integ-chip" href="#visual-finder">
+                <i class="ic ic-rose"></i><span>MobileNet-1K</span>
+              </a>
+              <a class="integ-chip" href="#visual-finder">
+                <i class="ic ic-amber"></i><span>OWL-ViT Zero-Shot</span>
+              </a>
+              <a class="integ-chip" href="#visual-finder">
+                <i class="ic ic-emerald"></i><span>Multi-Scale Tiling</span>
+              </a>
+              <a class="integ-chip" href="#simulator">
+                <i class="ic ic-violet"></i><span>A* Frontier Nav</span>
+              </a>
+              <a class="integ-chip" href="#runtime">
+                <i class="ic ic-cyan"></i><span>FastSAM Ready</span>
+              </a>
+            </div>
+          </div>
         </div>
-        <p class="hero-lede">
-          MTU3D integrates active perception with 3D vision-language learning, enabling an embodied agent to build online 3D representations, ground targets from categories, language, or reference images, and decide where to explore next.
-        </p>
-        <div class="actions">
-          <a class="btn primary" href="#visual-finder">Upload Image / Video Finder ↓</a>
-          <a class="btn" href="#simulator">3D Exploration Simulator ↓</a>
-          <a class="btn" href="https://www.arxiv.org/abs/2507.04047" target="_blank" rel="noreferrer">Paper PDF ↗</a>
-          <a class="btn" href="https://mtu3d.github.io/" target="_blank" rel="noreferrer">Project Page ↗</a>
-          <a class="btn" href="https://huggingface.co/bigai/MTU3D" target="_blank" rel="noreferrer">Checkpoints (HF) ↗</a>
+
+        <!-- RIGHT COLUMN -->
+        <div class="bento-col bento-right">
+          <div class="bento-card bento-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="bento-quick-search" type="text" placeholder="Search objects, rooms, benchmarks…" aria-label="Quick search dataset objects">
+          </div>
+
+          <div class="bento-kpi-row">
+            <div class="bento-card bento-kpi">
+              <div class="kpi-top-avatars" aria-hidden="true">
+                <span class="mini-orb o1"></span>
+                <span class="mini-orb o2"></span>
+              </div>
+              <div class="kpi-num" id="bento-kpi-classes">326</div>
+              <div class="kpi-lbl">Dataset classes</div>
+            </div>
+            <div class="bento-card bento-kpi">
+              <div class="kpi-spacer"></div>
+              <div class="kpi-num" id="bento-kpi-gain">+27%</div>
+              <div class="kpi-lbl">Peak SR gain</div>
+            </div>
+          </div>
+
+          <div class="bento-card bento-mini-proj">
+            <div class="mini-proj-top">
+              <div class="mini-thumb">
+                <img src="web/assets/hero-abstract.jpg" alt="">
+              </div>
+              <div class="mini-proj-info">
+                <div class="mini-proj-tag-row">
+                  <span class="soft-tag sm">Vision Lab</span>
+                  <a class="mini-bm" href="#visual-finder" aria-label="Jump to Room Scanner">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                  </a>
+                </div>
+                <h3>Room Scanner<br>Engine v2</h3>
+              </div>
+            </div>
+            <div class="mini-proj-meta">
+              <div class="mini-meta-line">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                <span id="bento-scan-status">Status: Live in Browser</span>
+              </div>
+              <div class="mini-meta-line">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/></svg>
+                <span>Mode: Image &amp; Video</span>
+              </div>
+            </div>
+            <div class="mini-proj-foot">
+              <div class="mini-viewing">
+                <span class="stack-count sm" id="bento-scans-count">0</span>
+                <span>scans logged</span>
+              </div>
+              <div class="mini-rate"><strong>80+1K</strong><small>classes</small></div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section id="visual-finder">
+      <!-- AI ROOM SCANNER & GROUNDING LAB -->
+      <section id="visual-finder" class="section-block">
         <div class="section-head">
           <div>
-            <div class="eyebrow">AI Room Scanner &amp; Grounding Lab</div>
-            <h2>Auto-Detect Room Objects &amp; Frame-by-Frame Positions</h2>
+            <div class="eyebrow">Room Scanner &amp; Grounding Lab</div>
+            <h2>Auto-Detect Objects &amp; Frame Positions</h2>
           </div>
-          <p>Upload any room image to automatically list every detected object and its position — or upload a video to see <b>which frame</b> contains <b>which objects</b> and <b>where</b> they appear.</p>
+          <p>Upload any room image to list every detected object and its position, or upload a video to inspect each frame and export results as CSV or JSON.</p>
         </div>
 
         <div class="sim-notice">
           <div>
-            <strong>All-Objects Multi-Model Pipeline:</strong> Combines <b>COCO-SSD (MobileNetV2)</b> with <b>Multi-Scale Overlapping Tiling</b> + <b>ImageNet-1K MobileNetV2</b> unclaimed-region classification (plus optional <b>OWL-ViT Zero-Shot Open-Vocab AI</b> over the full <b id="vf-vocab-inline">300+ item</b> dataset) so small, background, and non-COCO objects are detected too.
+            <strong>All-Objects Multi-Model Pipeline</strong> — Combines <b>COCO-SSD (MobileNetV2)</b> with <b>Multi-Scale Tiling</b> and <b>ImageNet-1K MobileNetV2</b> region classification, plus optional <b>OWL-ViT Zero-Shot AI</b> across the full <b id="vf-vocab-inline">326-item</b> dataset.
           </div>
-          <span class="pill lime" id="vf-engine-badge">Engine: All-Objects Hybrid Ready</span>
+          <span class="pill lime" id="vf-engine-badge">All-Objects Hybrid Ready</span>
         </div>
 
         <div class="vf-grid">
-          <div class="sim-panel">
+          <div class="panel">
             <div class="control-group">
-              <span class="control-label">1. Upload Room Image or Video</span>
+              <span class="control-label">Upload Room Image or Video</span>
               <input id="vf-scene-input" type="file" accept="image/*,video/*" hidden>
               <button id="vf-scene-drop" class="vf-dropzone" type="button">
-                <strong>Drop room image or video here</strong>
-                <span>or click to browse (JPG, PNG, WEBP, MP4, WEBM)</span>
+                <strong>Drop image or video here</strong>
+                <span>JPG, PNG, WEBP, MP4, WEBM</span>
               </button>
               <div class="vf-demo-row">
                 <button id="vf-demo-image" class="btn small" type="button">Demo Room Image</button>
@@ -82,7 +256,7 @@
             </div>
 
             <div class="control-group">
-              <span class="control-label">2. Analysis Mode</span>
+              <span class="control-label">Analysis Mode</span>
               <div class="vf-mode-tabs">
                 <button class="mode-tab vf-qtab active" data-qmode="auto" type="button">Auto Detect</button>
                 <button class="mode-tab vf-qtab" data-qmode="image" type="button">Target Image</button>
@@ -90,7 +264,7 @@
               </div>
 
               <div id="vf-q-auto" class="vf-auto-hint">
-                Automatically finds &amp; lists every object in the room with its <b>position zone</b> (e.g., <i>Center-Left, Floor</i>), <b>coordinates</b>, and <b>confidence %</b>. Runs immediately on upload!
+                Automatically detects and lists every object with its <b>position zone</b>, <b>coordinates</b>, <b>source model</b>, and <b>confidence %</b> on upload.
               </div>
 
               <div id="vf-q-image" hidden>
@@ -100,7 +274,7 @@
                   <span>or drag-crop directly on the frame</span>
                 </button>
                 <img id="vf-ref-preview" class="vf-ref-preview" alt="Reference target preview" hidden>
-                <button id="vf-btn-crop" class="btn small" type="button" style="width:100%;margin-top:8px;">✂ Draw Box on Scene</button>
+                <button id="vf-btn-crop" class="btn small" type="button" style="width:100%;margin-top:8px;">Draw Box on Scene</button>
               </div>
 
               <div id="vf-q-text" hidden>
@@ -116,12 +290,12 @@
             </div>
 
             <div class="control-group">
-              <span class="control-label">3. Model &amp; Scan Settings</span>
+              <span class="control-label">Model &amp; Scan Settings</span>
               <div class="vf-select-row">
                 <label for="vf-engine-select">Model Engine</label>
                 <select id="vf-engine-select" class="select">
                   <option value="hybrid" selected>All-Objects Hybrid (COCO-SSD + Tiling + MobileNet-1K)</option>
-                  <option value="owlvit">Open-Vocab AI (OWL-ViT · 300+ Dataset Items)</option>
+                  <option value="owlvit">Open-Vocab AI (OWL-ViT · 326+ Dataset Items)</option>
                   <option value="coco">COCO-SSD MobileNetV2 Only (Fast, 80 classes)</option>
                   <option value="cv">Local CV Only (Offline)</option>
                 </select>
@@ -144,8 +318,8 @@
                 <input id="vf-thresh" type="range" min="10" max="85" step="5" value="20">
               </div>
               <div class="vf-toggles vf-toggles-wrap">
-                <label title="Scans full image + 2×2 overlapping zoomed tiles + center crop so small/distant objects aren't missed"><input id="vf-chk-tiling" type="checkbox" checked> Multi-Scale Tiling</label>
-                <label title="Classifies uncovered salient regions with ImageNet-1K MobileNetV2 (lamps, doors, rugs, cabinets, mugs, etc.)"><input id="vf-chk-deep" type="checkbox" checked> Deep Region Scan</label>
+                <label title="Scans full image + 2×2 overlapping zoomed tiles + center crop"><input id="vf-chk-tiling" type="checkbox" checked> Multi-Scale Tiling</label>
+                <label title="Classifies uncovered salient regions with ImageNet-1K MobileNetV2"><input id="vf-chk-deep" type="checkbox" checked> Deep Region Scan</label>
                 <label><input id="vf-chk-boxes" type="checkbox" checked> Boxes</label>
                 <label><input id="vf-chk-labels" type="checkbox" checked> Labels</label>
                 <label><input id="vf-chk-heatmap" type="checkbox"> Heatmap</label>
@@ -153,8 +327,8 @@
             </div>
 
             <div class="sim-actions">
-              <button id="vf-btn-run" class="btn primary" type="button">⌕ Scan &amp; Detect Objects</button>
-              <button id="vf-btn-export" class="btn small" type="button" style="grid-column:span 2;">↓ Export Annotated Frame (PNG)</button>
+              <button id="vf-btn-run" class="btn primary" type="button">Scan &amp; Detect Objects</button>
+              <button id="vf-btn-export" class="btn small" type="button" style="grid-column:span 2;">Export Annotated Frame (PNG)</button>
             </div>
           </div>
 
@@ -162,7 +336,7 @@
             <div class="viewport-card">
               <div class="viewport-head">
                 <strong id="vf-viewer-title">Grounded Room Viewer</strong>
-                <span id="vf-viewer-sub">Click any row below to highlight an object</span>
+                <span id="vf-viewer-sub">Click any row below to highlight</span>
               </div>
               <div class="vf-canvas-wrap">
                 <canvas id="vf-canvas" width="640" height="340"></canvas>
@@ -171,38 +345,37 @@
                 <div class="vf-progress-track"><div id="vf-progress-bar" class="vf-progress-fill"></div></div>
                 <span id="vf-progress-text">Scanning…</span>
               </div>
-              <div id="vf-summary" class="vf-summary">Upload a room image or video, or click <strong>Demo Room Image / Demo Room Video</strong> to see automatic object detection.</div>
+              <div id="vf-summary" class="vf-summary">Upload a room image or video, or click <strong>Demo Room Image / Demo Room Video</strong> to run automatic object detection.</div>
             </div>
 
-            <div id="vf-timeline-wrap" class="vf-timeline-card" hidden>
+            <div id="vf-timeline-wrap" class="sub-card" hidden>
               <div class="vf-timeline-head">
-                <strong>Video Detection Timeline (Objects per Frame)</strong>
-                <span>Click any bar to jump to that frame</span>
+                <strong>Video Detection Timeline</strong>
+                <span>Click any bar to jump to frame</span>
               </div>
               <div id="vf-timeline-bars" class="vf-timeline-bars"></div>
             </div>
 
             <div id="vf-matches-strip" class="vf-matches-strip"></div>
 
-            <!-- Structured Room Object Inventory & Video Frame-by-Frame Position Table -->
-            <div class="vf-inventory-card" id="vf-inventory-card">
+            <div class="sub-card" id="vf-inventory-card">
               <div class="vf-inv-head">
                 <div>
-                  <strong id="vf-inv-title">Detected Objects &amp; Positions List</strong>
+                  <strong id="vf-inv-title">Detected Objects &amp; Positions</strong>
                   <span id="vf-inv-sub">No scan yet</span>
                 </div>
                 <div class="vf-inv-actions">
                   <button id="vf-view-table" class="btn small vf-view-btn active" type="button">Table</button>
                   <button id="vf-view-frames" class="btn small vf-view-btn" type="button">By Frame</button>
-                  <button id="vf-export-csv" class="btn small" type="button" disabled>↓ CSV</button>
-                  <button id="vf-export-json" class="btn small" type="button" disabled>↓ JSON</button>
+                  <button id="vf-export-csv" class="btn small" type="button" disabled>CSV</button>
+                  <button id="vf-export-json" class="btn small" type="button" disabled>JSON</button>
                 </div>
               </div>
 
               <div id="vf-object-pills" class="vf-object-pills"></div>
 
               <div class="vf-filter-row">
-                <input id="vf-filter-input" class="input" type="text" placeholder="Filter list by object name (e.g. chair, lamp, door), position (e.g. left), model, or frame #…">
+                <input id="vf-filter-input" class="input" type="text" placeholder="Filter by object (chair, lamp, door), position (left), model, or frame…">
               </div>
 
               <div id="vf-table-container" class="vf-table-wrap">
@@ -211,8 +384,8 @@
                     <tr>
                       <th>Frame / Time</th>
                       <th>Object</th>
-                      <th>Position Zone</th>
-                      <th>Coords (x, y)</th>
+                      <th>Position</th>
+                      <th>Coords</th>
                       <th>Size</th>
                       <th>Model</th>
                       <th>Conf.</th>
@@ -227,33 +400,32 @@
               <div id="vf-frames-container" class="vf-frames-summary" hidden></div>
             </div>
 
-            <!-- Comprehensive Object Vocabulary / Dataset Explorer -->
             <details class="vf-vocab-card" id="vf-vocab-card">
               <summary class="vf-vocab-summary">
                 <div>
                   <strong>Full Object Dataset &amp; Custom Vocabulary</strong>
                   <span id="vf-vocab-count">Loading taxonomy…</span>
                 </div>
-                <span class="pill">Expand to browse / add items</span>
+                <span class="pill">Browse / Add Items</span>
               </summary>
               <div class="vf-vocab-body">
                 <div class="vf-vocab-controls">
-                  <input id="vf-vocab-search" class="input" type="text" placeholder="Search dataset items (e.g. pillow, kettle, fan, mirror)…">
+                  <input id="vf-vocab-search" class="input" type="text" placeholder="Search dataset items (pillow, kettle, fan, mirror)…">
                   <div class="vf-vocab-add">
-                    <input id="vf-vocab-new-item" class="input" type="text" placeholder="Add custom item (e.g. yoga mat, water purifier)">
-                    <button id="vf-vocab-add-btn" class="btn small primary" type="button">+ Add Item</button>
+                    <input id="vf-vocab-new-item" class="input" type="text" placeholder="Add custom item (e.g. yoga mat)">
+                    <button id="vf-vocab-add-btn" class="btn small primary" type="button">Add</button>
                   </div>
                 </div>
                 <p class="vf-vocab-note">
-                  All listed items are active in <b>Open-Vocab AI (OWL-ViT)</b> mode. In default <b>All-Objects Hybrid</b> mode, <b>COCO-SSD MobileNetV2 (80 classes)</b> scans full frame + overlapping zoomed tiles while <b>ImageNet-1K MobileNetV2 (1,000 classes)</b> classifies uncovered regions automatically.
+                  All listed items are queried directly in <b>Open-Vocab AI (OWL-ViT)</b> mode. In <b>All-Objects Hybrid</b> mode, <b>COCO-SSD MobileNetV2</b> scans full frame + overlapping tiles while <b>ImageNet-1K MobileNetV2</b> classifies uncovered regions.
                 </p>
                 <div id="vf-vocab-cats" class="vf-vocab-cats"></div>
               </div>
             </details>
 
-            <div class="vf-history-card">
+            <div class="sub-card">
               <div class="vf-timeline-head">
-                <strong>Recent Scan History (Saved on Local Server)</strong>
+                <strong>Recent Scan History</strong>
                 <button id="vf-clear-log" class="btn small" type="button">Clear</button>
               </div>
               <div id="vf-history-list" class="vf-history-list"></div>
@@ -262,24 +434,25 @@
         </div>
       </section>
 
-      <section id="simulator">
+      <!-- 3D EXPLORATION SIMULATOR -->
+      <section id="simulator" class="section-block">
         <div class="section-head">
           <div>
             <div class="eyebrow">Live Embodied Demo</div>
-            <h2>Active Exploration &amp; Visual Grounding Simulator</h2>
+            <h2>Active Exploration &amp; Navigation Simulator</h2>
           </div>
-          <p>Test MTU3D's core loop—online 3D mapping, frontier selection, multi-modal grounding, and A* navigation—directly in your browser.</p>
+          <p>Online 3D raycast perception, frontier clustering, multi-modal target grounding, and A* planning directly in your browser.</p>
         </div>
 
         <div class="sim-notice">
           <div>
-            <strong>Interactive Algorithmic Mode:</strong> Runs real-time raycast 3D perception, frontier clustering, semantic target grounding, and A* pathfinding in the browser. (Full PyTorch + MinkowskiEngine + HabitatSim neural checkpoints require a CUDA environment; see <a href="#runtime" style="color:var(--lime)">Runtime Status</a>.)
+            <strong>Interactive Algorithmic Mode</strong> — Full PyTorch + MinkowskiEngine + HabitatSim neural checkpoints require the optional Linux + CUDA environment listed under <a href="#runtime" class="inline-link">Runtime</a>.
           </div>
-          <span class="pill">Controls: WASD / Arrows to steer manually</span>
+          <span class="pill">WASD / Arrows to steer</span>
         </div>
 
         <div class="sim-shell">
-          <aside class="sim-panel">
+          <aside class="panel">
             <div class="control-group">
               <label class="control-label" for="scene-select">3D Environment</label>
               <select id="scene-select" class="select">
@@ -329,9 +502,9 @@
 
             <div class="control-group">
               <div class="sim-actions">
-                <button id="btn-play" class="btn primary" type="button">▶ Start Autonomous Exploration</button>
+                <button id="btn-play" class="btn primary" type="button">Start Exploration</button>
                 <button id="btn-step" class="btn small" type="button">Step +1</button>
-                <button id="btn-reset" class="btn small" type="button">↺ Reset Scene</button>
+                <button id="btn-reset" class="btn small" type="button">Reset</button>
               </div>
             </div>
           </aside>
@@ -340,14 +513,14 @@
             <div class="viewports">
               <div class="viewport-card">
                 <div class="viewport-head">
-                  <strong>3D First-Person Embodied View</strong>
+                  <strong>3D First-Person View</strong>
                   <span id="cam-status">FOV 90° · Depth Raycast</span>
                 </div>
                 <canvas id="canvas-3d" class="sim-canvas" width="640" height="360"></canvas>
               </div>
               <div class="viewport-card">
                 <div class="viewport-head">
-                  <strong>2D Top-Down Occupancy &amp; Frontiers</strong>
+                  <strong>2D Occupancy &amp; Frontiers</strong>
                   <span id="map-status">A* Planner Ready</span>
                 </div>
                 <canvas id="canvas-2d" class="sim-canvas" width="480" height="360"></canvas>
@@ -355,11 +528,11 @@
             </div>
 
             <div class="telemetry-bar">
-              <div class="tele-box"><span>Policy State</span><strong id="tel-state">READY</strong></div>
+              <div class="tele-box"><span>State</span><strong id="tel-state">READY</strong></div>
               <div class="tele-box"><span>Steps</span><strong id="tel-steps">0</strong></div>
               <div class="tele-box"><span>Path (m)</span><strong id="tel-dist">0.0</strong></div>
               <div class="tele-box"><span>Explored</span><strong id="tel-explored">0%</strong></div>
-              <div class="tele-box"><span>Objects Seen</span><strong id="tel-objects">0</strong></div>
+              <div class="tele-box"><span>Seen</span><strong id="tel-objects">0</strong></div>
               <div class="tele-box"><span>SPL</span><strong id="tel-spl">—</strong></div>
             </div>
 
@@ -368,29 +541,32 @@
         </div>
       </section>
 
-      <section id="benchmarks">
+      <!-- BENCHMARKS -->
+      <section id="benchmarks" class="section-block">
         <div class="section-head">
           <div>
             <div class="eyebrow">Evaluation</div>
-            <h2>State-of-the-Art Gains Across 4 Benchmarks</h2>
+            <h2>Benchmark Performance Gains</h2>
           </div>
-          <p>Improvements in Success Rate (SR) over prior reinforcement learning and modular navigation approaches reported in the paper.</p>
+          <p>Success Rate (SR) improvements over prior reinforcement learning and modular navigation approaches reported in ICCV 2025.</p>
         </div>
         <div class="grid-4" id="benchmarks-grid"></div>
       </section>
 
-      <section id="architecture">
+      <!-- ARCHITECTURE -->
+      <section id="architecture" class="section-block">
         <div class="section-head">
           <div>
-            <div class="eyebrow">Framework &amp; Codebase</div>
+            <div class="eyebrow">Framework</div>
             <h2>Three-Stage Embodied Pipeline</h2>
           </div>
-          <p>Each stage maps directly to the training and evaluation modules in this repository.</p>
+          <p>Each stage maps directly to the training and online evaluation modules inside this repository.</p>
         </div>
         <div class="grid-3" id="pipeline-grid"></div>
       </section>
 
-      <section id="paper">
+      <!-- PAPER & CITATION -->
+      <section id="paper" class="section-block">
         <div class="section-head">
           <div>
             <div class="eyebrow">Research Paper</div>
@@ -398,30 +574,34 @@
           </div>
           <button class="btn small" id="btn-copy-bibtex" type="button">Copy BibTeX</button>
         </div>
+        <div class="authors-bar" id="authors-list">
+          Ziyu Zhu, Xilin Wang, Yixuan Li, Zhuofan Zhang, Xiaojian Ma, Yixin Chen, Baoxiong Jia, Wei Liang, Qian Yu, Zhidong Deng, Siyuan Huang, Qing Li
+        </div>
         <div class="abstract-box" id="abstract-text"></div>
         <pre class="bibtex-box" id="bibtex-text"></pre>
       </section>
 
-      <section id="runtime">
+      <!-- RUNTIME INSPECTOR -->
+      <section id="runtime" class="section-block">
         <div class="section-head">
           <div>
-            <div class="eyebrow">System &amp; Environment Inspector</div>
-            <h2>Active Web Engine &amp; Optional CUDA Stack</h2>
+            <div class="eyebrow">System Console</div>
+            <h2>Active Engine &amp; CUDA Stack</h2>
           </div>
-          <button class="btn small" id="btn-refresh-status" type="button">↻ Re-check Environment</button>
+          <button class="btn small" id="btn-refresh-status" type="button">Re-check Environment</button>
         </div>
 
-        <h3 class="runtime-subhead">Active Local Services (Running Now)</h3>
+        <h3 class="runtime-subhead">Active Local Services</h3>
         <div class="status-grid" id="active-services-grid"></div>
 
-        <h3 class="runtime-subhead">Optional Linux / CUDA Neural Stack (For Full Training &amp; Habitat Evaluation)</h3>
+        <h3 class="runtime-subhead">Optional Linux / CUDA Neural Stack</h3>
         <div class="status-grid" id="status-grid"></div>
 
         <div class="setup-card">
-          <div class="section-head" style="margin-bottom:12px;">
+          <div class="section-head" style="margin-bottom:14px;">
             <div>
-              <div class="eyebrow">Quick Setup Reference</div>
-              <h3 style="margin:4px 0 0;font-size:16px;">Install Full Neural Runtime (Linux + CUDA)</h3>
+              <div class="eyebrow">Setup Reference</div>
+              <h3 style="margin:4px 0 0;font-size:17px;font-weight:500;">Full Training &amp; Habitat Runtime</h3>
             </div>
             <button class="btn small" id="btn-copy-setup" type="button">Copy Commands</button>
           </div>
@@ -440,7 +620,7 @@
   <footer class="footer">
     <div class="wrap footer-inner">
       <span>MTU3D · Move to Understand a 3D Scene (ICCV 2025)</span>
-      <span>Served locally via Node.js · <a href="README.md">README.md</a></span>
+      <span>Node.js Console · <a href="README.md">README.md</a> · <a href="https://github.com/shouryakumar246001/MTU3D-web" target="_blank" rel="noreferrer">GitHub ↗</a></span>
     </div>
   </footer>
 

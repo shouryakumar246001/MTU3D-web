@@ -141,5 +141,6 @@ outputs
 tmp
 *.pth
 *.png
+!web/assets/*.png
 *.avi
 *.npy
