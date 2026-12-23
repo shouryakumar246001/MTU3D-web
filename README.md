@@ -54,6 +54,21 @@ This repository is the official implementation of the Arxiv paper "Move to Under
  Embodied scene understanding requires not only comprehending visual-spatial information that has been observed but also determining where to explore next in the 3D physical world. 
   Existing 3D Vision-Language (3D-VL) models primarily focus on grounding objects in static observations from 3D reconstruction, such as meshes and point clouds, but lack the ability to actively perceive and explore their environment. To address this limitation, we introduce **M**ove **t**o **U**nderstand (**MTU3D**), a unified framework that integrates active perception with 3D vision-language learning, enabling embodied agents to effectively explore and understand their environment. . Extensive evaluations across various embodied navigation and question-answering benchmarks show that MTU3D outperforms state-of-the-art reinforcement learning and modular navigation approaches by 14\%, 27\%, 11\%, and 3\% in success rate on HM3D-OVON, GOAT-Bench, SG3D, and A-EQA, respectively. MTU3D's versatility enables navigation using diverse input modalities, including categories, language descriptions, and reference images. The deployment on a real robot demonstrates MTU3D's effectiveness in handling real-world data. These findings highlight the importance of bridging visual grounding and exploration for embodied intelligence.
 
+### Local web console
+This repository also includes a lightweight Node.js/browser console for the room-scanner demos, preset navigation simulator, OW3D visualization, and runtime status. From the repository root, run `node server.js` and open `http://localhost:3000`. No `npm install` is required.
+
+The browser demonstrations are separate from running the released MTU3D checkpoints. See the [teammate guide](docs/TEAMMATE_GUIDE.md) for a feature map, API overview, current readiness, and troubleshooting.
+
+### Deploy the web console to Vercel
+Import `shouryakumar246001/MTU3D-web` from GitHub in Vercel, using the repository root and the **Other** framework preset. Leave the build command and output directory empty; the root `index.html` is static and `api/[...path].js` serves the Node API.
+
+To keep console changes between serverless requests, connect an Upstash Redis database to the Vercel project and make sure these server-side environment variables are set:
+
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+
+Redeploy after configuring storage. Without it, read-only views use default state and state-changing APIs return HTTP 503 rather than claiming data was saved. Check `/api/health`, `/api/status`, and `/api/taxonomy` on the deployed URL. The deployed console remains a browser demonstration; Vercel does not run the Python/CUDA MTU3D inference stack. The API has no built-in authentication, so enable Vercel Deployment Protection or add authentication before sharing a deployment where visitors should not change shared state.
+
 ### Install
 1. Install conda package
 ```

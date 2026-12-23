@@ -31,33 +31,74 @@ const CUSTOM_TAX_FILE = path.join(STATE_DIR, 'custom_taxonomy.json');
 const OW3D_MEMORY_FILE = path.join(STATE_DIR, 'ow3d_memory.json');
 const OW3D_REPORT_FILE = path.join(STATE_DIR, 'ow3d_eval_report.json');
 
-function ensureStateDir() {
-  try { fs.mkdirSync(STATE_DIR, { recursive: true }); } catch {}
-}
+const STATE_FILES = {
+  'search-history': SEARCH_LOG_FILE,
+  'custom-taxonomy': CUSTOM_TAX_FILE,
+  'ow3d-memory': OW3D_MEMORY_FILE,
+};
 
 function readJsonFile(filePath, fallback) {
-  try {
-    if (!fs.existsSync(filePath)) return fallback;
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-  } catch {
-    return fallback;
+  if (!fs.existsSync(filePath)) return fallback;
+  return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+}
+
+function getUpstashConfig() {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) {
+    const err = new Error('Persistent storage is not configured. Connect an Upstash Redis database to this Vercel project.');
+    err.statusCode = 503;
+    throw err;
+  }
+  return { url: url.replace(/\/+$/, ''), token };
+}
+
+async function loadStoredState(key, fallback) {
+  const filePath = STATE_FILES[key];
+  if (!filePath) throw new Error(`Unknown state key: ${key}`);
+  if (!process.env.VERCEL) return readJsonFile(filePath, fallback);
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) return fallback;
+
+  const { url, token } = getUpstashConfig();
+  const response = await fetch(`${url}/get/mtu3d_${key}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error(`Persistent storage read failed (${response.status}).`);
+  const result = await response.json();
+  if (result.error) throw new Error(`Persistent storage read failed: ${result.error}`);
+  return result.result === null ? fallback : JSON.parse(result.result);
+}
+
+async function saveStoredState(key, value) {
+  const filePath = STATE_FILES[key];
+  if (!filePath) throw new Error(`Unknown state key: ${key}`);
+  if (!process.env.VERCEL) {
+    fs.mkdirSync(STATE_DIR, { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(value, null, 2), 'utf-8');
+    return;
+  }
+
+  const { url, token } = getUpstashConfig();
+  const response = await fetch(`${url}/set/mtu3d_${key}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'text/plain; charset=utf-8',
+    },
+    body: JSON.stringify(value),
+  });
+  if (!response.ok) throw new Error(`Persistent storage write failed (${response.status}).`);
+  const result = await response.json();
+  if (result.error || result.result !== 'OK') {
+    throw new Error(`Persistent storage write failed: ${result.error || 'unexpected response'}`);
   }
 }
 
-function writeJsonFile(filePath, data) {
-  try {
-    ensureStateDir();
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (err) {
-    console.warn(`[WARN] Could not persist ${path.basename(filePath)}:`, err.message);
-  }
+async function loadArrayState(key, fallback) {
+  const value = await loadStoredState(key, fallback);
+  if (!Array.isArray(value)) throw new Error(`Saved ${key} state must be a JSON array.`);
+  return value;
 }
-
-ensureStateDir();
-let searchHistory = readJsonFile(SEARCH_LOG_FILE, []);
-if (!Array.isArray(searchHistory)) searchHistory = [];
-let customTaxonomyItems = readJsonFile(CUSTOM_TAX_FILE, []);
-if (!Array.isArray(customTaxonomyItems)) customTaxonomyItems = [];
 
 // Open-World 3D RL Continual Learning Memory Bank (8-D semantic-geometry prototypes)
 // Dimensions: [height, width, aspect_symmetry, rigidity, surface_texture, curvature, indoor_prior, novelty_basis]
@@ -105,13 +146,12 @@ function createInitialOW3DState() {
   };
 }
 
-const loadedOw3d = readJsonFile(OW3D_MEMORY_FILE, null);
-let ow3dState = loadedOw3d && Array.isArray(loadedOw3d.prototypes) && Array.isArray(loadedOw3d.baseAnchor)
-  ? loadedOw3d
-  : createInitialOW3DState();
-
-function persistOw3d() {
-  writeJsonFile(OW3D_MEMORY_FILE, ow3dState);
+async function loadOW3DState() {
+  const state = await loadStoredState('ow3d-memory', createInitialOW3DState());
+  if (!state || !Array.isArray(state.prototypes) || !Array.isArray(state.baseAnchor)) {
+    throw new Error('Saved OW3D memory state is invalid.');
+  }
+  return state;
 }
 
 function readEvalReport() {
@@ -122,7 +162,7 @@ function readEvalReport() {
   });
 }
 
-function getOW3DSummary() {
+function getOW3DSummary(ow3dState) {
   // Compute real retention against base anchors (measures prototype drift!)
   let driftSum = 0;
   for (const anchor of ow3dState.baseAnchor) {
@@ -158,7 +198,7 @@ function loadBaseTaxonomy() {
   }
 }
 
-function getMergedTaxonomy() {
+function getMergedTaxonomy(customTaxonomyItems) {
   const base = loadBaseTaxonomy();
   const categories = Array.isArray(base.categories) ? [...base.categories] : [];
   if (customTaxonomyItems.length > 0) {
@@ -204,6 +244,17 @@ function readJsonBody(req, maxBytes = 64 * 1024) {
     });
     req.on('error', reject);
   });
+}
+
+async function readRequestBody(req, res) {
+  try {
+    const body = await readJsonBody(req);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Expected a JSON object body.');
+    return body;
+  } catch (err) {
+    sendJson(res, 400, { error: err.message || 'Invalid JSON body' });
+    return null;
+  }
 }
 
 const PAPER_DATA = {
@@ -311,11 +362,14 @@ let cachedEnvStatus = null;
 function getEnvironmentStatus(forceRefresh = false) {
   if (cachedEnvStatus && !forceRefresh) return cachedEnvStatus;
 
-  const pythonCheck = checkCommand('python --version');
-  const torchCheck = checkCommand('python -c "import torch; print(torch.__version__, torch.cuda.is_available())"');
-  const minkowskiCheck = checkCommand('python -c "import MinkowskiEngine; print(MinkowskiEngine.__version__)"');
-  const habitatCheck = checkCommand('python -c "import habitat_sim; print(habitat_sim.__version__)"');
-  const gpuCheck = checkCommand('nvidia-smi --query-gpu=name,memory.total --format=csv,noheader');
+  const isVercel = Boolean(process.env.VERCEL);
+  const persistentStoreConfigured = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+  const unavailable = { ok: false, output: 'Unavailable in Vercel serverless runtime' };
+  const pythonCheck = isVercel ? unavailable : checkCommand('python --version');
+  const torchCheck = isVercel ? unavailable : checkCommand('python -c "import torch; print(torch.__version__, torch.cuda.is_available())"');
+  const minkowskiCheck = isVercel ? unavailable : checkCommand('python -c "import MinkowskiEngine; print(MinkowskiEngine.__version__)"');
+  const habitatCheck = isVercel ? unavailable : checkCommand('python -c "import habitat_sim; print(habitat_sim.__version__)"');
+  const gpuCheck = isVercel ? unavailable : checkCommand('nvidia-smi --query-gpu=name,memory.total --format=csv,noheader');
 
   const fastSamExists = fs.existsSync(path.join(ROOT_DIR, 'hm3d-online', 'FastSAM', 'FastSAM-x.pt'));
   const checkpointsExists =
@@ -330,13 +384,13 @@ function getEnvironmentStatus(forceRefresh = false) {
     serverMode: allNeuralReady ? 'neural-ready' : 'interactive-simulator',
     neuralInferenceReady: allNeuralReady,
     activeServices: {
-      webServer: { label: 'Node.js Web Server', ok: true, detail: `HTTP server active on port ${PORT}` },
+      webServer: { label: 'Node.js Web Server', ok: true, detail: isVercel ? 'Vercel serverless function active' : `HTTP server active on port ${PORT}` },
       restApi: { label: 'REST APIs', ok: true, detail: '/api/ow3d/*, /api/taxonomy, /api/search-log' },
       simEngine: { label: 'Open-World 3D RL Lab', ok: true, detail: 'DRL View Policy + Point Cloud Transformer + CL Memory' },
       repoSource: {
         label: 'OW3D-RL & MTU3D Modules',
         ok: fs.existsSync(path.join(ROOT_DIR, 'model', 'open_world_rl_agent.py')),
-        detail: `open_world_rl_agent.py & ${getMergedTaxonomy().totalItems}-item vocab`,
+        detail: `open_world_rl_agent.py & ${getMergedTaxonomy([]).totalItems}-item vocab`,
       },
     },
     checks: {
@@ -345,6 +399,11 @@ function getEnvironmentStatus(forceRefresh = false) {
       torch: { label: 'PyTorch + CUDA', ok: torchCheck.ok, detail: torchCheck.ok ? torchCheck.output : 'Not installed (pip install torch==2.0.0)' },
       minkowski: { label: 'MinkowskiEngine', ok: minkowskiCheck.ok, detail: minkowskiCheck.ok ? minkowskiCheck.output : 'Not installed (Linux + CUDA sparse conv)' },
       habitat: { label: 'HabitatSim 0.2.3', ok: habitatCheck.ok, detail: habitatCheck.ok ? habitatCheck.output : 'Not installed (conda habitat-sim=0.2.3)' },
+      persistentStore: {
+        label: 'Persistent State Store',
+        ok: !isVercel || persistentStoreConfigured,
+        detail: !isVercel || persistentStoreConfigured ? 'State persistence available' : 'Connect Upstash Redis and set the REST URL/token to enable saved changes',
+      },
       fastsam: { label: 'FastSAM-x.pt', ok: fastSamExists, detail: fastSamExists ? 'Found in hm3d-online/FastSAM/' : 'Optional weight: hm3d-online/FastSAM/FastSAM-x.pt' },
       checkpoints: { label: 'MTU3D Checkpoints', ok: checkpointsExists, detail: checkpointsExists ? 'Checkpoint directory found' : 'Download from huggingface.co/bigai/MTU3D' },
       datasets: {
@@ -372,7 +431,17 @@ function sendJson(res, statusCode, payload) {
   res.end(body);
 }
 
-const server = http.createServer((req, res) => {
+async function requestHandler(req, res) {
+  try {
+    return await routeRequest(req, res);
+  } catch (err) {
+    console.error('[ERROR] Request failed:', err);
+    if (res.headersSent) return res.end();
+    return sendJson(res, err.statusCode || 500, { error: err.message || 'Internal server error' });
+  }
+}
+
+async function routeRequest(req, res) {
   const urlPath = (req.url || '/').split('?')[0];
 
   if (urlPath === '/api/health') {
@@ -389,18 +458,20 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath === '/api/taxonomy') {
-    return sendJson(res, 200, getMergedTaxonomy());
+    const customTaxonomyItems = await loadArrayState('custom-taxonomy', []);
+    return sendJson(res, 200, getMergedTaxonomy(customTaxonomyItems));
   }
 
   // Open-World 3D RL Continual Learning Memory Bank APIs
   if (urlPath === '/api/ow3d/memory') {
     if (req.method === 'GET') {
-      return sendJson(res, 200, getOW3DSummary());
+      const ow3dState = await loadOW3DState();
+      return sendJson(res, 200, getOW3DSummary(ow3dState));
     }
     if (req.method === 'DELETE') {
-      ow3dState = createInitialOW3DState();
-      persistOw3d();
-      return sendJson(res, 200, getOW3DSummary());
+      const ow3dState = createInitialOW3DState();
+      await saveStoredState('ow3d-memory', ow3dState);
+      return sendJson(res, 200, getOW3DSummary(ow3dState));
     }
     return sendJson(res, 405, { error: 'Method not allowed' });
   }
@@ -417,7 +488,7 @@ const server = http.createServer((req, res) => {
         { id: 'mtu3d_clip', name: 'CLIP ViT-L/14 (Text)', modality: 'Text → Embedding', embedDim: 768, status: 'in-repo', path: 'modules/language/clip.py' },
         { id: 'mtu3d_mask3d', name: 'MTU3D / Mask3D', modality: 'Point Cloud → Masks', embedDim: 256, status: 'in-repo', path: 'model/embodied_pq3d_instseg.py' },
         { id: 'owlvit_browser', name: 'OWL-ViT Base Patch32', modality: 'Image + Text → Boxes', embedDim: 512, status: 'live-browser', path: 'web/finder.js' },
-        { id: 'ow3d_pct_ppo', name: 'OW3D-RL (PCT + PPO + EWC)', modality: 'Point Cloud → NBV + CL', embedDim: 512, status: 'evaluated', path: 'trainer/train_ow3d_rl.py' },
+        { id: 'ow3d_pct_ppo', name: 'OW3D-RL (PCT + PPO + EWC)', modality: 'Point Cloud → NBV + CL', embedDim: 512, status: 'in-repo', path: 'trainer/train_ow3d_rl.py' },
         { id: 'openshape', name: 'OpenShape (3D Foundation)', modality: 'Point Cloud → CLIP', embedDim: 1280, status: env.checks.gpu.ok ? 'ready-gpu' : 'gpu-optional', path: 'model/foundation_adapter.py' },
         { id: 'uni3d', name: 'Uni3D (ViT 3D Foundation)', modality: 'Point Cloud → CLIP', embedDim: 1024, status: env.checks.gpu.ok ? 'ready-gpu' : 'gpu-optional', path: 'model/foundation_adapter.py' },
         { id: 'ulip2', name: 'ULIP-2 (Tri-Modal 3D)', modality: '3D + Image + Text', embedDim: 512, status: env.checks.gpu.ok ? 'ready-gpu' : 'gpu-optional', path: 'model/foundation_adapter.py' },
@@ -438,149 +509,155 @@ const server = http.createServer((req, res) => {
         { key: 'pct', label: 'Point Cloud Transformers', state: 'done', detail: 'Multi-head self-attention encoder (model/open_world_rl_agent.py) + 3D attention orbit viewer.' },
         { key: 'open_vocab', label: 'Open-Vocabulary Recognition', state: 'done', detail: 'Live browser OWL-ViT + Hybrid COCO-SSD/MobileNet-1K over 326+ persisted taxonomy items.' },
         { key: 'clip', label: 'CLIP-based Representations', state: 'done', detail: 'Native modules/language/clip.py + trainer --use-clip + optional browser CLIP zero-shot toggle.' },
-        { key: 'continual', label: 'Continual Learning (EWC + Replay)', state: 'done', detail: 'Disk-persisted memory bank (/api/ow3d/memory) + real EWC vs naive forgetting ablation.' },
+        { key: 'continual', label: 'Continual Learning (EWC + Replay)', state: 'done', detail: 'Persisted memory bank (/api/ow3d/memory) + real EWC vs naive forgetting ablation.' },
         { key: 'foundation', label: '3D Foundation Models', state: env.neuralInferenceReady ? 'done' : 'partial', detail: env.neuralInferenceReady ? 'CUDA foundation runtime active.' : 'Unified adapter registry ready (model/foundation_adapter.py); live CUDA weights optional.' },
-        { key: 'persistence', label: 'Disk Persistence (Survives Restarts)', state: 'done', detail: 'data/state/*.json stores memory, custom taxonomy, scan history, and eval report.' },
+        {
+          key: 'persistence',
+          label: process.env.VERCEL ? 'Redis Persistence (Survives Invocations)' : 'Disk Persistence (Survives Restarts)',
+          state: env.checks.persistentStore.ok ? 'done' : 'partial',
+          detail: process.env.VERCEL
+            ? env.checks.persistentStore.ok
+              ? 'Upstash Redis stores memory, custom taxonomy, and scan history.'
+              : 'Connect Upstash Redis to enable saved changes.'
+            : 'data/state/*.json stores memory, custom taxonomy, and scan history.',
+        },
         { key: 'benchmarks', label: 'Empirical Benchmark Metrics', state: hasMetrics ? 'done' : 'pending', detail: hasMetrics ? `Computed (${report.source}): AUROC ${report.metrics.unknownAuroc}, RL gain +${report.metrics.rlRewardGainPct}%.` : 'Run evaluator/eval_ow3d_rl.py to populate.' },
       ],
     });
   }
 
   if (urlPath === '/api/ow3d/learn' && req.method === 'POST') {
-    readJsonBody(req)
-      .then((body) => {
-        const label = String(body.label || '').trim().toLowerCase().slice(0, 42);
-        const rawVec = Array.isArray(body.vec) && body.vec.length === 8
-          ? body.vec.map((x) => Math.max(0.01, Math.min(1, Number(x) || 0.3)))
-          : [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.7, 0.8];
-        if (!label || label.length < 2) {
-          return sendJson(res, 400, { error: 'Category label must be at least 2 characters.' });
-        }
-        const vec = normalizeVec(rawVec);
-        const existing = ow3dState.prototypes.find((p) => p.label === label);
-        if (existing) {
-          const momentum = ow3dState.ewcEnabled && existing.isBase ? 0.08 : 0.25;
-          existing.vec = normalizeVec(existing.vec.map((v, i) => (1 - momentum) * v + momentum * vec[i]));
-          existing.samples += 1;
-        } else {
-          ow3dState.prototypes.push({ label, isBase: false, samples: 1, vec });
-          ow3dState.novelCategoriesLearned += 1;
-          if (!customTaxonomyItems.includes(label)) {
-            customTaxonomyItems.push(label);
-            if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
-            writeJsonFile(CUSTOM_TAX_FILE, customTaxonomyItems);
-          }
-        }
-        ow3dState.replayBufferSize += 1;
-        if (typeof body.ewcEnabled === 'boolean') ow3dState.ewcEnabled = body.ewcEnabled;
-        const summary = getOW3DSummary();
-        ow3dState.learningLog.unshift({
-          timestamp: new Date().toISOString(),
-          event: existing ? 'UPDATE' : 'LEARNED_NOVEL',
-          label,
-          detail: existing
-            ? `Refined prototype via EMA (replay=${summary.replayBufferSize}).`
-            : `Registered new open-world category "${label}" (EWC ${ow3dState.ewcEnabled ? 'ON' : 'OFF'}).`,
-          retentionPct: summary.retentionPct,
-        });
-        persistOw3d();
-        return sendJson(res, 201, getOW3DSummary());
-      })
-      .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
-    return;
+    const body = await readRequestBody(req, res);
+    if (!body) return;
+    const ow3dState = await loadOW3DState();
+    const customTaxonomyItems = await loadArrayState('custom-taxonomy', []);
+    const label = String(body.label || '').trim().toLowerCase().slice(0, 42);
+    const rawVec = Array.isArray(body.vec) && body.vec.length === 8
+      ? body.vec.map((x) => Math.max(0.01, Math.min(1, Number(x) || 0.3)))
+      : [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.7, 0.8];
+    if (!label || label.length < 2) {
+      return sendJson(res, 400, { error: 'Category label must be at least 2 characters.' });
+    }
+    const vec = normalizeVec(rawVec);
+    const existing = ow3dState.prototypes.find((p) => p.label === label);
+    let taxonomyChanged = false;
+    if (existing) {
+      const momentum = ow3dState.ewcEnabled && existing.isBase ? 0.08 : 0.25;
+      existing.vec = normalizeVec(existing.vec.map((v, i) => (1 - momentum) * v + momentum * vec[i]));
+      existing.samples += 1;
+    } else {
+      ow3dState.prototypes.push({ label, isBase: false, samples: 1, vec });
+      ow3dState.novelCategoriesLearned += 1;
+      if (!customTaxonomyItems.includes(label)) {
+        customTaxonomyItems.push(label);
+        if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
+        taxonomyChanged = true;
+      }
+    }
+    ow3dState.replayBufferSize += 1;
+    if (typeof body.ewcEnabled === 'boolean') ow3dState.ewcEnabled = body.ewcEnabled;
+    const summary = getOW3DSummary(ow3dState);
+    ow3dState.learningLog.unshift({
+      timestamp: new Date().toISOString(),
+      event: existing ? 'UPDATE' : 'LEARNED_NOVEL',
+      label,
+      detail: existing
+        ? `Refined prototype via EMA (replay=${summary.replayBufferSize}).`
+        : `Registered new open-world category "${label}" (EWC ${ow3dState.ewcEnabled ? 'ON' : 'OFF'}).`,
+      retentionPct: summary.retentionPct,
+    });
+    if (taxonomyChanged) await saveStoredState('custom-taxonomy', customTaxonomyItems);
+    await saveStoredState('ow3d-memory', ow3dState);
+    return sendJson(res, 201, getOW3DSummary(ow3dState));
   }
 
   if (urlPath === '/api/ow3d/episode' && req.method === 'POST') {
-    readJsonBody(req)
-      .then((body) => {
-        const ep = {
-          id: ow3dState.episodes.length + 1,
-          timestamp: new Date().toISOString(),
-          objectName: String(body.objectName || 'unknown object').slice(0, 50),
-          viewsTaken: Math.max(1, Number(body.viewsTaken) || 1),
-          totalReward: Number((Number(body.totalReward) || 0).toFixed(2)),
-          noveltyScore: Number((Number(body.noveltyScore) || 0).toFixed(2)),
-          entropyDrop: Number((Number(body.entropyDrop) || 0).toFixed(2)),
-          outcome: String(body.outcome || 'UNKNOWN_FLAGGED').slice(0, 32),
-        };
-        ow3dState.episodes.unshift(ep);
-        ow3dState.episodes = ow3dState.episodes.slice(0, 20);
-        persistOw3d();
-        return sendJson(res, 201, getOW3DSummary());
-      })
-      .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
-    return;
+    const body = await readRequestBody(req, res);
+    if (!body) return;
+    const ow3dState = await loadOW3DState();
+    const ep = {
+      id: ow3dState.episodes.length + 1,
+      timestamp: new Date().toISOString(),
+      objectName: String(body.objectName || 'unknown object').slice(0, 50),
+      viewsTaken: Math.max(1, Number(body.viewsTaken) || 1),
+      totalReward: Number((Number(body.totalReward) || 0).toFixed(2)),
+      noveltyScore: Number((Number(body.noveltyScore) || 0).toFixed(2)),
+      entropyDrop: Number((Number(body.entropyDrop) || 0).toFixed(2)),
+      outcome: String(body.outcome || 'UNKNOWN_FLAGGED').slice(0, 32),
+    };
+    ow3dState.episodes.unshift(ep);
+    ow3dState.episodes = ow3dState.episodes.slice(0, 20);
+    await saveStoredState('ow3d-memory', ow3dState);
+    return sendJson(res, 201, getOW3DSummary(ow3dState));
   }
 
   if (urlPath === '/api/taxonomy/custom') {
     if (req.method === 'POST') {
-      readJsonBody(req)
-        .then((body) => {
-          const item = String(body.item || '').trim().toLowerCase().slice(0, 48);
-          if (!item || item.length < 2) {
-            return sendJson(res, 400, { error: 'Item name must be at least 2 characters.' });
-          }
-          if (!customTaxonomyItems.includes(item)) {
-            customTaxonomyItems.push(item);
-            if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
-            writeJsonFile(CUSTOM_TAX_FILE, customTaxonomyItems);
-          }
-          return sendJson(res, 201, getMergedTaxonomy());
-        })
-        .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
-      return;
+      const body = await readRequestBody(req, res);
+      if (!body) return;
+      const customTaxonomyItems = await loadArrayState('custom-taxonomy', []);
+      const item = String(body.item || '').trim().toLowerCase().slice(0, 48);
+      if (!item || item.length < 2) {
+        return sendJson(res, 400, { error: 'Item name must be at least 2 characters.' });
+      }
+      if (!customTaxonomyItems.includes(item)) {
+        customTaxonomyItems.push(item);
+        if (customTaxonomyItems.length > 80) customTaxonomyItems.shift();
+        await saveStoredState('custom-taxonomy', customTaxonomyItems);
+      }
+      return sendJson(res, 201, getMergedTaxonomy(customTaxonomyItems));
     }
     if (req.method === 'DELETE') {
+      const customTaxonomyItems = await loadArrayState('custom-taxonomy', []);
       const parsed = new URL(req.url || '/api/taxonomy/custom', `http://localhost:${PORT}`);
       const target = (parsed.searchParams.get('item') || '').trim().toLowerCase();
+      let updatedItems;
       if (target) {
-        customTaxonomyItems = customTaxonomyItems.filter((x) => x !== target);
+        updatedItems = customTaxonomyItems.filter((x) => x !== target);
       } else {
-        customTaxonomyItems = [];
+        updatedItems = [];
       }
-      writeJsonFile(CUSTOM_TAX_FILE, customTaxonomyItems);
-      return sendJson(res, 200, getMergedTaxonomy());
+      await saveStoredState('custom-taxonomy', updatedItems);
+      return sendJson(res, 200, getMergedTaxonomy(updatedItems));
     }
     return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
   if (urlPath === '/api/search-log') {
     if (req.method === 'GET') {
+      const searchHistory = await loadArrayState('search-history', []);
       return sendJson(res, 200, { items: searchHistory });
     }
     if (req.method === 'DELETE') {
-      searchHistory = [];
-      writeJsonFile(SEARCH_LOG_FILE, searchHistory);
+      await saveStoredState('search-history', []);
       return sendJson(res, 200, { cleared: true, items: [] });
     }
     if (req.method === 'POST') {
-      readJsonBody(req)
-        .then((body) => {
-          const allowedQueryTypes = new Set(['auto-detect', 'reference-image', 'text']);
-          const qType = allowedQueryTypes.has(body.queryType) ? body.queryType : 'reference-image';
-          const entry = {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            timestamp: new Date().toISOString(),
-            mediaName: String(body.mediaName || 'Untitled').slice(0, 100),
-            mediaType: body.mediaType === 'video' ? 'video' : 'image',
-            queryType: qType,
-            queryLabel: String(body.queryLabel || '').slice(0, 160),
-            framesScanned: Math.max(1, Number(body.framesScanned) || 1),
-            bestConfidence: Math.max(0, Math.min(100, Math.round(Number(body.bestConfidence) || 0))),
-            bestTimestampSec: body.bestTimestampSec != null ? Number(body.bestTimestampSec) : null,
-            detectionsCount: Math.max(0, Number(body.detectionsCount) || 0),
-            uniqueObjects: Array.isArray(body.uniqueObjects)
-              ? body.uniqueObjects.slice(0, 20).map((s) => String(s).slice(0, 40))
-              : [],
-            engine: String(body.engine || 'client-cv-hsv-edge-ncc').slice(0, 60),
-          };
-          searchHistory.unshift(entry);
-          searchHistory = searchHistory.slice(0, SEARCH_LOG_LIMIT);
-          writeJsonFile(SEARCH_LOG_FILE, searchHistory);
-          return sendJson(res, 201, { saved: entry, items: searchHistory });
-        })
-        .catch((err) => sendJson(res, 400, { error: err.message || 'Invalid JSON body' }));
-      return;
+      const body = await readRequestBody(req, res);
+      if (!body) return;
+      const searchHistory = await loadArrayState('search-history', []);
+      const allowedQueryTypes = new Set(['auto-detect', 'reference-image', 'text']);
+      const qType = allowedQueryTypes.has(body.queryType) ? body.queryType : 'reference-image';
+      const entry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toISOString(),
+        mediaName: String(body.mediaName || 'Untitled').slice(0, 100),
+        mediaType: body.mediaType === 'video' ? 'video' : 'image',
+        queryType: qType,
+        queryLabel: String(body.queryLabel || '').slice(0, 160),
+        framesScanned: Math.max(1, Number(body.framesScanned) || 1),
+        bestConfidence: Math.max(0, Math.min(100, Math.round(Number(body.bestConfidence) || 0))),
+        bestTimestampSec: body.bestTimestampSec != null ? Number(body.bestTimestampSec) : null,
+        detectionsCount: Math.max(0, Number(body.detectionsCount) || 0),
+        uniqueObjects: Array.isArray(body.uniqueObjects)
+          ? body.uniqueObjects.slice(0, 20).map((s) => String(s).slice(0, 40))
+          : [],
+        engine: String(body.engine || 'client-cv-hsv-edge-ncc').slice(0, 60),
+      };
+      searchHistory.unshift(entry);
+      const updatedHistory = searchHistory.slice(0, SEARCH_LOG_LIMIT);
+      await saveStoredState('search-history', updatedHistory);
+      return sendJson(res, 201, { saved: entry, items: updatedHistory });
     }
     return sendJson(res, 405, { error: 'Method not allowed' });
   }
@@ -594,17 +671,26 @@ const server = http.createServer((req, res) => {
     return res.end('Forbidden');
   }
 
-  fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Not Found');
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-    fs.createReadStream(filePath).pipe(res);
-  });
-});
+  let stats;
+  try {
+    stats = await fs.promises.stat(filePath);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Not Found');
+  }
+  if (!stats.isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Not Found');
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+  return res.end(await fs.promises.readFile(filePath));
+}
 
-server.listen(PORT, () => {
-  console.log(`MTU3D web server running at http://localhost:${PORT}`);
-});
+module.exports = requestHandler;
+
+if (require.main === module) {
+  http.createServer(requestHandler).listen(PORT, () => {
+    console.log(`MTU3D web server running at http://localhost:${PORT}`);
+  });
+}

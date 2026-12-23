@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "functions": {
+    "api/**/*.js": {
+      "includeFiles": "{web/taxonomy.json,data/state/ow3d_eval_report.json,model/open_world_rl_agent.py,model/query3d_vle.py,model/embodied_pq3d_instseg.py,hm3d-online/frontier_utils.py,configs/embodied-pq3d-final/embodied_vle.yaml}"
+    }
+  }
+}
