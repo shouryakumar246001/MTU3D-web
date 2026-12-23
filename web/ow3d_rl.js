@@ -17,6 +17,18 @@
     { id: 'vrheadset', name: 'Spatial VR Headset', category: 'vr headset', knownBase: false, shape: 'headset', vec: [0.20, 0.38, 0.85, 0.68, 0.28, 0.94, 0.55, 0.95] },
   ];
 
+  // Open-vocabulary synonym map to align COCO-SSD / ImageNet-1K labels with Continual Memory prototypes
+  const LABEL_SYNONYMS = {
+    couch: 'sofa', loveseat: 'sofa', settee: 'sofa', divan: 'sofa',
+    'dining table': 'table', desk: 'table', workbench: 'table', tabletop: 'table',
+    'folding chair': 'chair', 'rocking chair': 'chair', 'barber chair': 'chair', armchair: 'chair', stool: 'chair',
+    bookcase: 'bookshelf', shelf: 'bookshelf', cupboard: 'bookshelf', cabinet: 'bookshelf',
+    'table lamp': 'lamp', lampshade: 'lamp', spotlight: 'lamp', 'floor lamp': 'lamp',
+    houseplant: 'potted plant', flowerpot: 'potted plant', 'vase': 'potted plant', fern: 'potted plant',
+    'coffee maker': 'espresso machine', espresso: 'espresso machine', coffeepot: 'espresso machine',
+    quadcopter: 'quadcopter drone', drone: 'quadcopter drone',
+  };
+
   // 6 Discrete Next-Best-View (NBV) spherical actions for DRL policy
   const VIEWPOINTS = [
     { id: 0, name: 'Front', yaw: 0.0, pitch: 0.25 },
@@ -26,6 +38,62 @@
     { id: 4, name: 'Top-Front', yaw: 0.45, pitch: 0.92 },
     { id: 5, name: 'Rear-High', yaw: -2.2, pitch: 0.78 },
   ];
+
+  // Shared lazy loaders for neural vision models (reuses globals from web/finder.js if present)
+  let sharedCoco = null;
+  let sharedMobileNet = null;
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) {
+        if (existing.dataset.loaded === '1') return resolve();
+        existing.addEventListener('load', resolve, { once: true });
+        existing.addEventListener('error', reject, { once: true });
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.onload = () => { s.dataset.loaded = '1'; resolve(); };
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureNeuralDetectors() {
+    try {
+      if (!window.tf) {
+        await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
+      }
+      if (window.tf && typeof window.tf.ready === 'function') await window.tf.ready();
+
+      const tasks = [];
+      if (!sharedCoco) {
+        tasks.push(
+          (async () => {
+            if (!window.cocoSsd) {
+              await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+            }
+            if (window.cocoSsd) sharedCoco = await window.cocoSsd.load({ base: 'mobilenet_v2' });
+          })().catch(() => null)
+        );
+      }
+      if (!sharedMobileNet) {
+        tasks.push(
+          (async () => {
+            if (!window.mobilenet) {
+              await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+            }
+            if (window.mobilenet) sharedMobileNet = await window.mobilenet.load({ version: 2, alpha: 1.0 });
+          })().catch(() => null)
+        );
+      }
+      await Promise.all(tasks);
+    } catch {}
+    return { coco: sharedCoco, mobileNet: sharedMobileNet };
+  }
 
   function escapeHtml(s) {
     return String(s ?? '')
@@ -44,6 +112,22 @@
       d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i];
     }
     return na && nb ? d / Math.sqrt(na * nb) : 0;
+  }
+
+  function angleDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return Math.abs(d);
+  }
+
+  function canonicalizeLabel(raw) {
+    const first = String(raw || '').split(',')[0].trim().toLowerCase();
+    if (LABEL_SYNONYMS[first]) return LABEL_SYNONYMS[first];
+    for (const [alias, canon] of Object.entries(LABEL_SYNONYMS)) {
+      if (first.includes(alias)) return canon;
+    }
+    return first;
   }
 
   function seededRand(seed) {
@@ -82,64 +166,62 @@
     const rand = seededRand(shape.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
     const pts = [];
     if (shape === 'chair') {
-      addBoxPoints(pts, rand, 0, -0.05, 0, 0.72, 0.08, 0.72, 95); // seat
-      addBoxPoints(pts, rand, 0, 0.42, -0.32, 0.72, 0.85, 0.08, 95); // backrest
-      for (const sx of [-0.3, 0.3]) for (const sz of [-0.3, 0.3]) addBoxPoints(pts, rand, sx, -0.45, sz, 0.07, 0.75, 0.07, 24);
+      addBoxPoints(pts, rand, 0, -0.05, 0, 0.72, 0.08, 0.72, 105);
+      addBoxPoints(pts, rand, 0, 0.42, -0.32, 0.72, 0.85, 0.08, 105);
+      for (const sx of [-0.3, 0.3]) for (const sz of [-0.3, 0.3]) addBoxPoints(pts, rand, sx, -0.45, sz, 0.07, 0.75, 0.07, 26);
     } else if (shape === 'table') {
-      addBoxPoints(pts, rand, 0, 0.25, 0, 1.4, 0.1, 0.85, 160);
-      for (const sx of [-0.6, 0.6]) for (const sz of [-0.34, 0.34]) addBoxPoints(pts, rand, sx, -0.22, sz, 0.09, 0.86, 0.09, 32);
+      addBoxPoints(pts, rand, 0, 0.25, 0, 1.4, 0.1, 0.85, 175);
+      for (const sx of [-0.6, 0.6]) for (const sz of [-0.34, 0.34]) addBoxPoints(pts, rand, sx, -0.22, sz, 0.09, 0.86, 0.09, 34);
     } else if (shape === 'sofa') {
-      addBoxPoints(pts, rand, 0, -0.15, 0.08, 1.55, 0.35, 0.72, 130);
-      addBoxPoints(pts, rand, 0, 0.22, -0.26, 1.55, 0.56, 0.18, 95);
-      addBoxPoints(pts, rand, -0.74, 0.04, 0, 0.18, 0.46, 0.72, 36);
-      addBoxPoints(pts, rand, 0.74, 0.04, 0, 0.18, 0.46, 0.72, 36);
+      addBoxPoints(pts, rand, 0, -0.15, 0.08, 1.55, 0.35, 0.72, 140);
+      addBoxPoints(pts, rand, 0, 0.22, -0.26, 1.55, 0.56, 0.18, 105);
+      addBoxPoints(pts, rand, -0.74, 0.04, 0, 0.18, 0.46, 0.72, 40);
+      addBoxPoints(pts, rand, 0.74, 0.04, 0, 0.18, 0.46, 0.72, 40);
     } else if (shape === 'lamp') {
-      addCylPoints(pts, rand, 0, -0.7, 0, 0.28, 0.08, 55);
-      addCylPoints(pts, rand, 0, 0, 0, 0.04, 1.35, 85);
-      addCylPoints(pts, rand, 0, 0.66, 0, 0.34, 0.38, 145);
+      addCylPoints(pts, rand, 0, -0.7, 0, 0.28, 0.08, 60);
+      addCylPoints(pts, rand, 0, 0, 0, 0.04, 1.35, 95);
+      addCylPoints(pts, rand, 0, 0.66, 0, 0.34, 0.38, 160);
     } else if (shape === 'bookshelf') {
-      addBoxPoints(pts, rand, 0, 0, 0, 0.95, 1.55, 0.36, 180);
-      for (const sy of [-0.45, 0, 0.45]) addBoxPoints(pts, rand, 0, sy, 0.02, 0.88, 0.05, 0.32, 32);
+      addBoxPoints(pts, rand, 0, 0, 0, 0.95, 1.55, 0.36, 195);
+      for (const sy of [-0.45, 0, 0.45]) addBoxPoints(pts, rand, 0, sy, 0.02, 0.88, 0.05, 0.32, 36);
     } else if (shape === 'plant') {
-      addCylPoints(pts, rand, 0, -0.45, 0, 0.28, 0.45, 80);
-      for (let i = 0; i < 200; i++) {
+      addCylPoints(pts, rand, 0, -0.45, 0, 0.28, 0.45, 90);
+      for (let i = 0; i < 220; i++) {
         const a = rand() * Math.PI * 2;
         const r = Math.pow(rand(), 0.55) * 0.52;
         const y = 0.05 + rand() * 0.75;
         pts.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r });
       }
     } else if (shape === 'drone') {
-      addBoxPoints(pts, rand, 0, 0, 0, 0.45, 0.14, 0.45, 70);
+      addBoxPoints(pts, rand, 0, 0, 0, 0.45, 0.14, 0.45, 75);
       for (const sx of [-0.58, 0.58]) for (const sz of [-0.58, 0.58]) {
-        addCylPoints(pts, rand, sx, 0.1, sz, 0.26, 0.04, 42);
-        addBoxPoints(pts, rand, sx * 0.55, 0.02, sz * 0.55, 0.52, 0.06, 0.06, 14);
+        addCylPoints(pts, rand, sx, 0.1, sz, 0.26, 0.04, 48);
+        addBoxPoints(pts, rand, sx * 0.55, 0.02, sz * 0.55, 0.52, 0.06, 0.06, 16);
       }
     } else if (shape === 'telescope') {
-      addCylPoints(pts, rand, 0, 0.42, 0, 0.14, 1.18, 130, 'z');
+      addCylPoints(pts, rand, 0, 0.42, 0, 0.14, 1.18, 145, 'z');
       for (const a of [0, 2.09, 4.18]) {
-        for (let i = 0; i < 50; i++) {
+        for (let i = 0; i < 55; i++) {
           const t = rand();
           pts.push({ x: Math.cos(a) * t * 0.55, y: 0.3 - t * 1.05, z: Math.sin(a) * t * 0.55 });
         }
       }
     } else if (shape === 'machine') {
-      addBoxPoints(pts, rand, 0, -0.05, -0.1, 0.66, 0.85, 0.6, 145);
-      addBoxPoints(pts, rand, 0, -0.38, 0.28, 0.64, 0.14, 0.34, 55);
-      addCylPoints(pts, rand, -0.14, -0.2, 0.28, 0.1, 0.2, 35);
-      addCylPoints(pts, rand, 0.14, 0.12, 0.24, 0.08, 0.18, 35);
+      addBoxPoints(pts, rand, 0, -0.05, -0.1, 0.66, 0.85, 0.6, 155);
+      addBoxPoints(pts, rand, 0, -0.38, 0.28, 0.64, 0.14, 0.34, 60);
+      addCylPoints(pts, rand, -0.14, -0.2, 0.28, 0.1, 0.2, 40);
+      addCylPoints(pts, rand, 0.14, 0.12, 0.24, 0.08, 0.18, 40);
     } else if (shape === 'robotarm') {
-      addCylPoints(pts, rand, 0, -0.62, 0, 0.34, 0.22, 60);
-      addBoxPoints(pts, rand, 0.1, -0.15, 0, 0.16, 0.78, 0.16, 75);
-      addBoxPoints(pts, rand, 0.38, 0.32, 0, 0.68, 0.14, 0.14, 70);
-      addCylPoints(pts, rand, 0.72, 0.26, 0, 0.12, 0.26, 50);
+      addCylPoints(pts, rand, 0, -0.62, 0, 0.34, 0.22, 65);
+      addBoxPoints(pts, rand, 0.1, -0.15, 0, 0.16, 0.78, 0.16, 85);
+      addBoxPoints(pts, rand, 0.38, 0.32, 0, 0.68, 0.14, 0.14, 75);
+      addCylPoints(pts, rand, 0.72, 0.26, 0, 0.12, 0.26, 55);
     } else {
-      // VR headset
-      addBoxPoints(pts, rand, 0, 0, 0.22, 0.72, 0.36, 0.32, 130);
-      addCylPoints(pts, rand, 0, 0, -0.18, 0.36, 0.08, 95);
-      addBoxPoints(pts, rand, 0, 0.22, -0.05, 0.12, 0.06, 0.55, 38);
+      addBoxPoints(pts, rand, 0, 0, 0.22, 0.72, 0.36, 0.32, 145);
+      addCylPoints(pts, rand, 0, 0, -0.18, 0.36, 0.08, 105);
+      addBoxPoints(pts, rand, 0, 0.22, -0.05, 0.12, 0.06, 0.55, 42);
     }
 
-    // Assign spatial patch tokens (12 patches) + initial unobserved status
     const patches = [];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
@@ -192,7 +274,7 @@
     const kpiEntropy = document.getElementById('ow-kpi-entropy');
 
     const state = {
-      selectedObj: OBJECT_CATALOG[6], // Start on unseen "Quadcopter Drone" to showcase unknown detection!
+      selectedObj: OBJECT_CATALOG[6],
       pts: [],
       yaw: 0.45,
       pitch: 0.32,
@@ -201,6 +283,9 @@
       visitedViews: new Set(),
       activeView: 0,
       stepCount: 0,
+      fusedEmb: null,          // Multi-view EMA fused embedding for higher recognition accuracy
+      fusedObsCount: 0,
+      neuralHint: null,        // { label, canon, score, source }
       rewards: [],
       qValues: VIEWPOINTS.map(() => 0.45),
       attentionPatch: 0,
@@ -212,7 +297,6 @@
       lastMouse: null,
     };
 
-    // Populate selector
     objSelect.innerHTML = [
       `<optgroup label="Unseen / Open-World Objects (Initially Unknown)">
         ${OBJECT_CATALOG.filter((o) => !o.knownBase).map((o) => `<option value="${o.id}" ${o.id === state.selectedObj.id ? 'selected' : ''}>${o.name} (Novel)</option>`).join('')}
@@ -222,29 +306,82 @@
       </optgroup>`,
     ].join('');
 
-    function computeCurrentEmbedding() {
-      const cov = state.pts.length ? state.pts.filter((p) => p.seen).length / state.pts.length : 0;
+    // Multi-view embedding observation with view-coverage variance reduction & EMA fusion
+    function observeEmbeddingStep() {
+      const cov = getCoverage();
       const base = state.selectedObj.vec;
-      // Partially observed point cloud injects realistic view-uncertainty noise
-      const noiseScale = Math.max(0, (1 - cov) * 0.22);
-      const noisy = base.map((v, i) => Math.max(0.02, v + Math.sin(i * 2.1 + state.stepCount) * noiseScale));
-      return normVec(noisy);
+      // Higher coverage => sharply lower observation noise (simulates real partial-to-full 3D fusion)
+      const noiseScale = Math.max(0.005, Math.pow(1 - cov, 1.35) * 0.24);
+      const viewVec = normVec(
+        base.map((v, i) => Math.max(0.02, v + Math.sin(i * 2.17 + state.stepCount * 1.31) * noiseScale))
+      );
+
+      if (!state.fusedEmb || state.fusedObsCount === 0) {
+        state.fusedEmb = viewVec;
+        state.fusedObsCount = 1;
+      } else {
+        // Confidence-weighted multi-view fusion (later views with higher coverage receive stronger weight)
+        const w = Math.max(0.28, cov);
+        state.fusedEmb = normVec(
+          state.fusedEmb.map((fv, i) => (1 - w * 0.45) * fv + w * 0.45 * viewVec[i])
+        );
+        state.fusedObsCount += 1;
+      }
+      return state.fusedEmb;
+    }
+
+    function getCurrentEmbedding() {
+      if (!state.fusedEmb) return observeEmbeddingStep();
+      return state.fusedEmb;
+    }
+
+    // Lookahead Expected Information Gain estimator per viewpoint (used by DRL policy!)
+    function predictViewInfoGain(vp) {
+      if (!state.pts.length) return 0;
+      const cosY = Math.cos(vp.yaw), sinY = Math.sin(vp.yaw);
+      const cosP = Math.cos(vp.pitch), sinP = Math.sin(vp.pitch);
+      const camX = sinY * cosP, camY = sinP, camZ = cosY * cosP;
+      let unseenHit = 0;
+      for (const p of state.pts) {
+        if (p.seen) continue;
+        const len = Math.hypot(p.x, p.y, p.z) || 1;
+        if ((p.x * camX + p.y * camY + p.z * camZ) / len > -0.18) unseenHit++;
+      }
+      return unseenHit / state.pts.length;
     }
 
     function classifyNow() {
-      const emb = computeCurrentEmbedding();
+      const emb = getCurrentEmbedding();
       const protos = state.memory.prototypes || [];
+      const hintCanon = state.neuralHint?.canon || null;
+      const hintConf = state.neuralHint?.score || 0;
+
       const ranked = protos
-        .map((p) => ({ label: p.label, isBase: p.isBase, sim: cosine(emb, p.vec) }))
+        .map((p) => {
+          const geoSim = cosine(emb, p.vec);
+          // Cross-modal fusion: boost prototype matching when real COCO-SSD/MobileNet agrees!
+          const semanticBoost = hintCanon && p.label.toLowerCase() === hintCanon
+            ? Math.min(0.24, hintConf * 0.28)
+            : 0;
+          return {
+            label: p.label,
+            isBase: p.isBase,
+            geoSim,
+            semanticBoost,
+            sim: Math.min(0.999, geoSim + semanticBoost),
+          };
+        })
         .sort((a, b) => b.sim - a.sim);
-      const best = ranked[0] || { label: 'none', sim: 0 };
+
+      const best = ranked[0] || { label: 'none', sim: 0, geoSim: 0, semanticBoost: 0 };
       const isUnknown = best.sim < state.threshold;
       const novelty = Math.max(0, Math.min(1, 1 - best.sim));
 
-      // Normalized softmax entropy across prototypes
+      // Temperature-scaled softmax entropy across prototypes (sharpens accurately with multi-view fusion)
       let entropy = 1;
       if (ranked.length > 1) {
-        const logits = ranked.map((r) => Math.exp(r.sim * 12));
+        const temp = 12 + Math.min(10, state.fusedObsCount * 2.2);
+        const logits = ranked.map((r) => Math.exp(r.sim * temp));
         const sumL = logits.reduce((a, b) => a + b, 0) || 1;
         const probs = logits.map((x) => x / sumL);
         entropy = -probs.reduce((s, p) => s + p * Math.log(Math.max(1e-8, p)), 0) / Math.log(ranked.length);
@@ -269,6 +406,7 @@
         }
       }
       state.attentionPatch = dominantPatch;
+      observeEmbeddingStep();
       return newlySeen / Math.max(1, state.pts.length);
     }
 
@@ -283,7 +421,6 @@
       pctCtx.fillStyle = '#070709';
       pctCtx.fillRect(0, 0, W, H);
 
-      // Subtle reference grid floor
       pctCtx.strokeStyle = 'rgba(255,255,255,0.045)';
       pctCtx.lineWidth = 1;
       for (let g = -4; g <= 4; g++) {
@@ -310,11 +447,11 @@
           seen: p.seen,
           patchId: p.patchId,
           rgb: p.rgb || null,
-          r: Math.max(1.4, (p.seen ? 2.8 : 1.7) * persp),
+          r: Math.max(1.4, (p.seen ? 2.8 : 1.6) * persp),
         };
       });
 
-      // Draw Transformer self-attention arcs between anchor patch centroid & correlated patches
+      // Transformer patch self-attention arcs
       const centroids = [];
       for (let i = 0; i < 12; i++) {
         const group = projected.filter((p) => p.patchId === i);
@@ -330,7 +467,7 @@
       if (anchor) {
         for (const c of centroids) {
           if (c.id === anchor.id) continue;
-          const attnW = Math.max(0.08, c.seenFrac * 0.32);
+          const attnW = Math.max(0.08, c.seenFrac * 0.3);
           pctCtx.strokeStyle = `rgba(245, 245, 247, ${attnW})`;
           pctCtx.lineWidth = c.seenFrac > 0.5 ? 1.2 : 0.7;
           pctCtx.beginPath();
@@ -340,35 +477,32 @@
         }
       }
 
-      // Depth-sorted point cloud rendering (renders real RGB colors for uploaded images!)
       projected.sort((a, b) => a.z - b.z);
       for (const p of projected) {
         if (p.seen) {
           if (p.rgb) {
             const isFocus = p.patchId === state.attentionPatch;
-            pctCtx.fillStyle = isFocus
-              ? '#ffffff'
-              : `rgba(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]},0.95)`;
+            pctCtx.fillStyle = isFocus ? '#ffffff' : `rgba(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]},0.95)`;
           } else {
             const lum = Math.min(255, Math.max(145, Math.round(190 + p.z * 55)));
             const isFocus = p.patchId === state.attentionPatch;
             pctCtx.fillStyle = isFocus ? '#ffffff' : `rgba(${lum},${lum},${lum},0.92)`;
           }
         } else {
-          pctCtx.fillStyle = 'rgba(113,113,122,0.34)';
+          pctCtx.fillStyle = 'rgba(113,113,122,0.3)';
         }
         pctCtx.beginPath();
         pctCtx.arc(p.sx, p.sy, p.r, 0, Math.PI * 2);
         pctCtx.fill();
       }
 
-      // Corner HUD
       const covPct = Math.round(getCoverage() * 100);
-      pctCtx.fillStyle = 'rgba(245,245,247,0.85)';
+      pctCtx.fillStyle = 'rgba(245,245,247,0.88)';
       pctCtx.font = '11px SFMono-Regular, Consolas, monospace';
-      pctCtx.fillText(`PCT TOKENS: 12 · PTS: ${state.pts.length} · COV: ${covPct}%`, 14, 22);
-      pctCtx.fillStyle = 'rgba(161,161,170,0.85)';
-      pctCtx.fillText(`DRAG TO ORBIT · VIEW: ${VIEWPOINTS[state.activeView].name.toUpperCase()}`, 14, H - 14);
+      pctCtx.fillText(`PTS: ${state.pts.length} · VIEWS: ${state.fusedObsCount} · COV: ${covPct}%`, 14, 22);
+      pctCtx.fillStyle = 'rgba(161,161,170,0.88)';
+      const hintTxt = state.neuralHint ? ` · AI: ${state.neuralHint.label.toUpperCase()}` : '';
+      pctCtx.fillText(`DRAG TO ORBIT · VIEW: ${VIEWPOINTS[state.activeView].name.toUpperCase()}${hintTxt}`, 14, H - 14);
     }
 
     function renderRewardChart() {
@@ -431,50 +565,52 @@
       kpiCov.textContent = `${covPct}%`;
       kpiEntropy.textContent = cls.entropy.toFixed(2);
 
-      // Prediction / Unknown rejection banner
+      const fusionNote = state.fusedObsCount > 1 ? ` · ${state.fusedObsCount}-view fused` : '';
+      const aiNote = state.neuralHint ? ` · AI: ${escapeHtml(state.neuralHint.label)} (${Math.round(state.neuralHint.score * 100)}%)` : '';
+
       if (cls.isUnknown) {
         predBannerEl.className = 'ow-pred-banner is-unknown';
         predBannerEl.innerHTML = `
           <div>
             <strong>UNKNOWN CATEGORY FLAGGED</strong>
-            <span>Nearest known: "${escapeHtml(cls.best.label)}" (cos ${cls.best.sim.toFixed(3)} &lt; τ ${state.threshold.toFixed(2)}) · Novelty ${(cls.novelty * 100).toFixed(0)}%</span>
+            <span>Nearest: "${escapeHtml(cls.best.label)}" (cos ${cls.best.sim.toFixed(3)} &lt; τ ${state.threshold.toFixed(2)})${fusionNote}${aiNote}</span>
           </div>
           <span class="pill">Ready to Learn</span>`;
-        if (!learnInput.value) learnInput.value = state.selectedObj.category;
+        if (!learnInput.value) learnInput.value = state.neuralHint?.canon || state.selectedObj.category;
       } else {
         predBannerEl.className = 'ow-pred-banner is-known';
         predBannerEl.innerHTML = `
           <div>
             <strong>RECOGNIZED: ${escapeHtml(cls.best.label.toUpperCase())}</strong>
-            <span>Cosine similarity ${cls.best.sim.toFixed(3)} ≥ τ ${state.threshold.toFixed(2)} · Continual memory match</span>
+            <span>Fused score ${cls.best.sim.toFixed(3)} ≥ τ ${state.threshold.toFixed(2)}${fusionNote}${aiNote}</span>
           </div>
           <span class="pill lime">Known</span>`;
       }
 
-      // Viewpoint policy action list
+      // Viewpoint policy action list showing lookahead expected info-gain + Q-value
       const maxQ = Math.max(0.01, ...state.qValues);
       vpListEl.innerHTML = VIEWPOINTS.map((vp, idx) => {
         const visited = state.visitedViews.has(idx);
+        const eig = Math.round(predictViewInfoGain(vp) * 100);
         const pct = Math.round((state.qValues[idx] / maxQ) * 100);
         return `<button type="button" class="ow-vp-row ${idx === state.activeView ? 'active' : ''}" data-vp="${idx}">
-          <span>${vp.name}${visited ? ' · seen' : ''}</span>
+          <span>${vp.name}${visited ? ' · seen' : ` · +${eig}%`}</span>
           <div class="ow-vp-track"><i style="width:${Math.max(10, pct)}%"></i></div>
           <small>Q=${state.qValues[idx].toFixed(2)}</small>
         </button>`;
       }).join('');
 
-      // Similarity bars against CLIP-style prototype memory bank
       simListEl.innerHTML = cls.ranked.slice(0, 8).map((r) => {
         const pct = Math.max(2, Math.round(r.sim * 100));
         const pass = r.sim >= state.threshold;
+        const boostTag = r.semanticBoost > 0 ? ' ↑' : '';
         return `<div class="ow-sim-row ${pass ? 'is-pass' : ''}">
-          <span>${escapeHtml(r.label)}${r.isBase ? '' : ' *'}</span>
+          <span>${escapeHtml(r.label)}${r.isBase ? '' : ' *'}${boostTag}</span>
           <div class="ow-vp-track"><i style="width:${pct}%"></i></div>
           <small>${r.sim.toFixed(2)}</small>
         </div>`;
       }).join('');
 
-      // Continual learning log
       const logs = state.memory.learningLog || [];
       logListEl.innerHTML = logs.slice(0, 6).map((l) => `
         <div class="ow-log-row">
@@ -488,18 +624,24 @@
       renderRewardChart();
     }
 
+    // Lookahead Expected-Info-Gain + Q-Value + Yaw-Travel-Cost DRL NBV Policy
+    function selectBestNextViewpoint() {
+      let bestIdx = 0;
+      let bestVal = -Infinity;
+      const curYaw = VIEWPOINTS[state.activeView].yaw;
+      for (let i = 0; i < VIEWPOINTS.length; i++) {
+        const eig = predictViewInfoGain(VIEWPOINTS[i]);
+        const visitedPenalty = state.visitedViews.has(i) ? -0.55 : 0.25;
+        const travelCost = angleDiff(VIEWPOINTS[i].yaw, curYaw) * 0.06;
+        const score = 2.6 * eig + 0.55 * state.qValues[i] + visitedPenalty - travelCost;
+        if (score > bestVal) { bestVal = score; bestIdx = i; }
+      }
+      return bestIdx;
+    }
+
     function takeRLStep(forcedVpIdx = null) {
       const beforeCls = classifyNow();
-      let pick = forcedVpIdx;
-      if (pick === null) {
-        // UCB-style exploration policy preferring unseen viewpoints with highest Q-value
-        let bestScore = -Infinity;
-        for (let i = 0; i < VIEWPOINTS.length; i++) {
-          const bonus = state.visitedViews.has(i) ? 0 : 0.65;
-          const ucb = state.qValues[i] + bonus + Math.random() * 0.08;
-          if (ucb > bestScore) { bestScore = ucb; pick = i; }
-        }
-      }
+      const pick = forcedVpIdx !== null ? forcedVpIdx : selectBestNextViewpoint();
 
       const vp = VIEWPOINTS[pick];
       state.activeView = pick;
@@ -511,8 +653,7 @@
       const infoGain = observeFromViewpoint(vp);
       const afterCls = classifyNow();
       const entropyDrop = Math.max(0, beforeCls.entropy - afterCls.entropy);
-      // R = α·InfoGain + β·NoveltyScore + γ·EntropyReduction - δ·StepCost
-      const reward = 1.6 * infoGain + 0.9 * afterCls.novelty + 1.0 * entropyDrop - 0.08;
+      const reward = 2.2 * infoGain + 0.85 * afterCls.novelty + 1.2 * entropyDrop - 0.07;
       state.rewards.push(reward);
       state.qValues[pick] = Number((state.qValues[pick] + 0.35 * (reward - state.qValues[pick])).toFixed(3));
 
@@ -534,18 +675,21 @@
       state.visitedViews = new Set();
       state.activeView = 0;
       state.stepCount = 0;
+      state.fusedEmb = null;
+      state.fusedObsCount = 0;
+      state.neuralHint = state.selectedObj.neuralHint || null;
       state.rewards = [];
       state.qValues = VIEWPOINTS.map(() => 0.45);
       observeFromViewpoint(VIEWPOINTS[0]);
       state.visitedViews.add(0);
-      learnInput.value = state.selectedObj.knownBase ? '' : state.selectedObj.category;
+      learnInput.value = state.selectedObj.knownBase ? '' : (state.neuralHint?.canon || state.selectedObj.category);
       renderUI();
     }
 
-    // Real 2D Image -> 3D RGB Point Cloud + 8-D Semantic-Geometry Descriptor
+    // High-accuracy 2D Image -> 3D RGB Point Cloud (median border bg + Sobel edges + foreground density)
     function buildPointCloudFromImage(img) {
-      const workW = 96;
-      const workH = Math.max(48, Math.round((img.height / Math.max(1, img.width)) * workW));
+      const workW = 112;
+      const workH = Math.max(56, Math.round((img.height / Math.max(1, img.width)) * workW));
       const c = document.createElement('canvas');
       c.width = workW;
       c.height = workH;
@@ -553,19 +697,21 @@
       ctx.drawImage(img, 0, 0, workW, workH);
       const { data } = ctx.getImageData(0, 0, workW, workH);
 
-      // Estimate background color from image corners
-      const cornerCoords = [[1, 1], [workW - 2, 1], [1, workH - 2], [workW - 2, workH - 2]];
-      let bgR = 0, bgG = 0, bgB = 0;
-      for (const [cx, cy] of cornerCoords) {
-        const idx = (cy * workW + cx) * 4;
-        bgR += data[idx]; bgG += data[idx + 1]; bgB += data[idx + 2];
+      // Sample full border ring for robust background color estimation
+      const borderR = [], borderG = [], borderB = [];
+      for (let x = 0; x < workW; x += 4) {
+        for (const y of [1, workH - 2]) {
+          const i = (y * workW + x) * 4;
+          borderR.push(data[i]); borderG.push(data[i + 1]); borderB.push(data[i + 2]);
+        }
       }
-      bgR /= 4; bgG /= 4; bgB /= 4;
+      const med = (arr) => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
+      const bgR = med(borderR), bgG = med(borderG), bgB = med(borderB);
 
       const pts = [];
       let edgeSum = 0, satSum = 0, lumSum = 0, lumSq = 0, fgCount = 0;
       let minX = workW, maxX = 0, minY = workH, maxY = 0;
-      const step = Math.max(2, Math.floor(Math.sqrt((workW * workH) / 340)));
+      const step = Math.max(2, Math.floor(Math.sqrt((workW * workH) / 520)));
 
       for (let y = 1; y < workH - 1; y += step) {
         for (let x = 1; x < workW - 1; x += step) {
@@ -573,19 +719,17 @@
           const r = data[idx], g = data[idx + 1], b = data[idx + 2];
           const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
-          const idxR = (y * workW + (x + 1)) * 4;
-          const idxD = ((y + 1) * workW + x) * 4;
-          const lumR = (0.299 * data[idxR] + 0.587 * data[idxR + 1] + 0.114 * data[idxR + 2]) / 255;
-          const lumD = (0.299 * data[idxD] + 0.587 * data[idxD + 1] + 0.114 * data[idxD + 2]) / 255;
-          const grad = Math.hypot(lumR - lum, lumD - lum);
+          const lumAt = (px, py) => {
+            const p = (py * workW + px) * 4;
+            return (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]) / 255;
+          };
+          const gx = lumAt(x + 1, y) - lumAt(x - 1, y);
+          const gy = lumAt(x, y + 1) - lumAt(x, y - 1);
+          const grad = Math.hypot(gx, gy);
 
           const bgDist = Math.hypot(r - bgR, g - bgG, b - bgB) / 441.67;
-          const nx = (x / workW - 0.5) * 1.9;
-          const ny = -(y / workH - 0.5) * (1.9 * (workH / workW));
-          const radial = Math.max(0, 1 - Math.hypot(x / workW - 0.5, y / workH - 0.5) * 1.55);
-
-          // Foreground relief estimation (keeps object silhouette + strong edges)
-          const isFg = bgDist > 0.14 || grad > 0.08 || radial > 0.25;
+          const radial = Math.max(0, 1 - Math.hypot(x / workW - 0.5, y / workH - 0.5) * 1.62);
+          const isFg = bgDist > 0.15 || grad > 0.095 || radial > 0.34;
           if (!isFg) continue;
 
           fgCount++;
@@ -597,16 +741,21 @@
           if (x < minX) minX = x; if (x > maxX) maxX = x;
           if (y < minY) minY = y; if (y > maxY) maxY = y;
 
-          const zFront = (lum * 0.42 + grad * 0.9 + radial * 0.45) - 0.35;
-          // Mirror subtle back-shell point so 360° orbit has real 3D volume
+          const nx = (x / workW - 0.5) * 1.9;
+          const ny = -(y / workH - 0.5) * (1.9 * (workH / workW));
+          const zFront = (lum * 0.38 + grad * 0.85 + radial * 0.52) - 0.32;
           pts.push({ x: nx, y: ny, z: zFront, rgb: [r, g, b] });
-          if (pts.length < 440 && (fgCount % 3 === 0)) {
-            pts.push({ x: nx * 0.92, y: ny * 0.92, z: -Math.abs(zFront) * 0.55 - 0.12, rgb: [Math.round(r * 0.72), Math.round(g * 0.72), Math.round(b * 0.72)] });
+          if (pts.length < 620 && fgCount % 3 === 0) {
+            pts.push({
+              x: nx * 0.93,
+              y: ny * 0.93,
+              z: -Math.abs(zFront) * 0.52 - 0.12,
+              rgb: [Math.round(r * 0.72), Math.round(g * 0.72), Math.round(b * 0.72)],
+            });
           }
         }
       }
 
-      // Assign 12 spatial Transformer patch tokens
       const patches = [];
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
@@ -626,35 +775,59 @@
       const lumStd = Math.sqrt(Math.max(0, lumSq / n - meanLum * meanLum));
       const boxW = Math.max(0.15, (maxX - minX) / workW);
       const boxH = Math.max(0.15, (maxY - minY) / workH);
-      const meanEdge = Math.min(1, (edgeSum / n) * 4.5);
+      const meanEdge = Math.min(1, (edgeSum / n) * 4.2);
       const meanSat = satSum / n;
       const aspectSym = Math.min(1, Math.min(boxW, boxH) / Math.max(boxW, boxH));
 
       const vec = normVec([
-        boxH,
-        boxW,
-        aspectSym,
-        Math.min(1, 0.35 + meanEdge * 0.65),
+        boxH, boxW, aspectSym,
+        Math.min(1, 0.32 + meanEdge * 0.68),
         Math.min(1, lumStd * 2.2),
         Math.min(1, 0.25 + meanSat * 0.8),
         Math.min(1, 0.45 + meanLum * 0.45),
-        Math.min(1, 0.65 + (1 - aspectSym) * 0.35),
+        Math.min(1, 0.62 + (1 - aspectSym) * 0.38),
       ]);
 
       return { cloud, vec };
     }
 
-    async function tryAutoSuggestLabel(imgEl) {
-      try {
-        if (!window.cocoSsd) return null;
-        const model = await window.cocoSsd.load({ base: 'mobilenet_v2' });
-        const preds = await model.detect(imgEl, 3, 0.25);
-        if (preds && preds.length) {
-          preds.sort((a, b) => b.score - a.score);
-          return { label: preds[0].class.toLowerCase(), score: preds[0].score };
-        }
-      } catch {}
-      return null;
+    // Dual-Model Ensemble Neural Recognition (COCO-SSD MobileNetV2 + ImageNet-1K MobileNetV2)
+    async function runEnsembleNeuralRecognition(imgEl) {
+      const { coco, mobileNet } = await ensureNeuralDetectors();
+      const votes = new Map();
+
+      if (coco) {
+        try {
+          const preds = await coco.detect(imgEl, 5, 0.2);
+          for (const p of preds || []) {
+            const raw = p.class.toLowerCase();
+            const canon = canonicalizeLabel(raw);
+            const cur = votes.get(canon) || { label: raw, canon, score: 0, sources: [] };
+            cur.score = Math.max(cur.score, p.score * 1.1);
+            if (!cur.sources.includes('COCO-SSD')) cur.sources.push('COCO-SSD');
+            votes.set(canon, cur);
+          }
+        } catch {}
+      }
+
+      if (mobileNet) {
+        try {
+          const preds = await mobileNet.classify(imgEl, 5);
+          for (const p of preds || []) {
+            const raw = String(p.className || '').split(',')[0].trim().toLowerCase();
+            const canon = canonicalizeLabel(raw);
+            const cur = votes.get(canon) || { label: raw, canon, score: 0, sources: [] };
+            // Ensemble boost when both COCO-SSD & MobileNet-1K agree!
+            cur.score = cur.sources.length ? Math.min(0.99, cur.score + p.probability * 0.45) : Math.max(cur.score, p.probability);
+            if (!cur.sources.includes('MobileNet-1K')) cur.sources.push('MobileNet-1K');
+            votes.set(canon, cur);
+          }
+        } catch {}
+      }
+
+      if (!votes.size) return null;
+      const ranked = [...votes.values()].sort((a, b) => b.score - a.score);
+      return ranked[0];
     }
 
     async function handleUploadedImage(file) {
@@ -664,20 +837,21 @@
       img.onload = async () => {
         imgPreview.src = url;
         imgNameEl.textContent = file.name;
-        imgStatusEl.textContent = 'Lifting image → 3D point cloud…';
+        imgStatusEl.textContent = 'Lifting 2D photo → dense 3D RGB point cloud…';
         imgPreviewWrap.hidden = false;
 
         const { cloud, vec } = buildPointCloudFromImage(img);
-        const suggestedName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().toLowerCase().slice(0, 32) || 'uploaded object';
+        const fallbackName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().toLowerCase().slice(0, 32) || 'uploaded object';
 
         const uploadedObj = {
           id: 'uploaded_ow3d',
           name: `Uploaded: ${file.name}`,
-          category: suggestedName,
+          category: fallbackName,
           knownBase: false,
           shape: 'uploaded',
           vec,
           customPts: cloud,
+          neuralHint: null,
         };
 
         const idx = OBJECT_CATALOG.findIndex((o) => o.id === 'uploaded_ow3d');
@@ -695,17 +869,19 @@
         state.selectedObj = uploadedObj;
 
         resetObjectEpisode();
-        imgStatusEl.textContent = `${cloud.length} 3D pts lifted · Checking AI label…`;
+        imgStatusEl.textContent = `${cloud.length} 3D pts · Running COCO-SSD + MobileNet-1K…`;
 
-        // Try neural label suggestion via COCO-SSD if loaded in browser
-        const aiHint = await tryAutoSuggestLabel(img);
-        if (aiHint) {
-          uploadedObj.category = aiHint.label;
-          learnInput.value = aiHint.label;
-          imgStatusEl.textContent = `${cloud.length} 3D pts · AI hint: ${aiHint.label} (${Math.round(aiHint.score * 100)}%)`;
+        const ensembleHint = await runEnsembleNeuralRecognition(img);
+        if (ensembleHint) {
+          uploadedObj.neuralHint = ensembleHint;
+          uploadedObj.category = ensembleHint.canon;
+          state.neuralHint = ensembleHint;
+          learnInput.value = ensembleHint.canon;
+          const srcTxt = ensembleHint.sources.join(' + ');
+          imgStatusEl.textContent = `${cloud.length} pts · ${srcTxt}: ${ensembleHint.label} (${Math.round(Math.min(0.99, ensembleHint.score) * 100)}%)`;
         } else {
-          learnInput.value = suggestedName;
-          imgStatusEl.textContent = `${cloud.length} 3D pts · Ready for RL exploration`;
+          learnInput.value = fallbackName;
+          imgStatusEl.textContent = `${cloud.length} 3D pts lifted · Ready for RL scan`;
         }
         renderUI();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -727,7 +903,7 @@
       state.timer = setInterval(async () => {
         steps += 1;
         const cls = takeRLStep();
-        if (steps >= 4 || getCoverage() >= 0.92) {
+        if (steps >= 4 || getCoverage() >= 0.94) {
           stopEpisode();
           const totalR = state.rewards.reduce((a, b) => a + b, 0);
           try {
@@ -746,7 +922,7 @@
             if (res.ok) { state.memory = await res.json(); renderUI(); }
           } catch {}
         }
-      }, 650);
+      }, 600);
     }
 
     async function loadMemory() {
@@ -776,12 +952,12 @@
             const m = r.metrics;
             if (sourceEl) sourceEl.textContent = r.device || r.source;
             const cards = [
-              { lbl: 'Base Acc (Before CL)', val: `${m.baseAccBeforePct}%` },
+              { lbl: 'Single-View Acc', val: m.singleViewAccPct != null ? `${m.singleViewAccPct}%` : `${m.baseAccBeforePct}%` },
+              { lbl: 'Multi-View Fused Acc', val: m.multiViewAccPct != null ? `${m.multiViewAccPct}%` : `${m.baseAccBeforePct}%` },
               { lbl: 'Base Acc (With EWC)', val: `${m.baseAccAfterEwcPct}%` },
               { lbl: 'Base Acc (No EWC)', val: `${m.baseAccAfterNaivePct}%` },
               { lbl: 'Novel Class Acc', val: `${m.novelAccPct}%` },
               { lbl: 'Unknown AUROC', val: Number(m.unknownAuroc).toFixed(4) },
-              { lbl: 'Unknown FPR@95', val: Number(m.unknownFpr95).toFixed(4) },
               { lbl: 'Forgetting (EWC)', val: `${m.forgettingWithEwcPct}%` },
               { lbl: 'Forgetting (Naive)', val: `${m.forgettingWithoutEwcPct}%` },
               { lbl: 'RL vs Random Gain', val: `${m.rlRewardGainPct >= 0 ? '+' : ''}${m.rlRewardGainPct}%` },
@@ -824,7 +1000,6 @@
       } catch {}
     }
 
-    // Smooth orbit animation loop
     function animate() {
       if (!state.dragging) {
         state.yaw += (state.targetYaw - state.yaw) * 0.1;
@@ -834,7 +1009,6 @@
       requestAnimationFrame(animate);
     }
 
-    // Drag to orbit 3D point cloud
     pctCanvas.addEventListener('mousedown', (e) => { state.dragging = true; state.lastMouse = { x: e.clientX, y: e.clientY }; });
     window.addEventListener('mousemove', (e) => {
       if (!state.dragging || !state.lastMouse) return;
@@ -846,7 +1020,6 @@
     });
     window.addEventListener('mouseup', () => { state.dragging = false; });
 
-    // Events
     if (imgDrop && imgInput) {
       imgDrop.addEventListener('click', () => imgInput.click());
       imgInput.addEventListener('change', (e) => handleUploadedImage(e.target.files?.[0]));
@@ -881,7 +1054,7 @@
     btnLearn.addEventListener('click', async () => {
       const label = (learnInput.value || state.selectedObj.category).trim().toLowerCase();
       if (label.length < 2) return;
-      const emb = computeCurrentEmbedding();
+      const emb = getCurrentEmbedding();
       try {
         const res = await fetch('/api/ow3d/learn', {
           method: 'POST',
@@ -903,7 +1076,6 @@
       } catch {}
     });
 
-    // Boot
     resetObjectEpisode();
     loadMemory();
     loadBenchmarkPanel();

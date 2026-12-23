@@ -188,15 +188,58 @@
     return grid[gy][gx] === 1;
   }
 
-  function aStar(grid, sx, sy, tx, ty, allowUnexplored = true, explored = null) {
+  // 8-Directional A* with Octile Heuristic + Corner-Cutting Prevention + Line-of-Sight Smoothing
+  function hasLineOfSight(grid, x1, y1, x2, y2) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    if (dist < 0.05) return true;
+    const steps = Math.ceil(dist / 0.14);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      if (isBlocked(grid, px, py, 0.1)) return false;
+    }
+    return true;
+  }
+
+  function smoothPath(grid, path, sx, sy) {
+    if (path.length <= 2) return path;
+    const out = [];
+    let anchor = { x: sx, y: sy };
+    let i = 0;
+    while (i < path.length) {
+      let farthest = i;
+      for (let j = path.length - 1; j > i; j--) {
+        if (hasLineOfSight(grid, anchor.x, anchor.y, path[j].x, path[j].y)) {
+          farthest = j;
+          break;
+        }
+      }
+      out.push(path[farthest]);
+      anchor = path[farthest];
+      i = farthest + 1;
+    }
+    return out;
+  }
+
+  function octileHeuristic(ax, ay, bx, by) {
+    const dx = Math.abs(bx - ax);
+    const dy = Math.abs(by - ay);
+    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+  }
+
+  function aStar(grid, sx, sy, tx, ty, allowUnexplored = true, explored = null, smooth = true) {
     if (tx < 0 || tx >= GRID_W || ty < 0 || ty >= GRID_H || grid[ty][tx] === 1) return [];
     if (sx === tx && sy === ty) return [];
     const key = (x, y) => `${x},${y}`;
-    const open = [{ x: sx, y: sy, g: 0, f: Math.hypot(tx - sx, ty - sy) }];
+    const open = [{ x: sx, y: sy, g: 0, f: octileHeuristic(sx, sy, tx, ty) }];
     const came = new Map();
     const gScore = new Map([[key(sx, sy), 0]]);
     const closed = new Set();
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const dirs = [
+      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+      [1, 1, Math.SQRT2], [-1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, -1, Math.SQRT2],
+    ];
 
     while (open.length > 0) {
       open.sort((a, b) => a.f - b.f);
@@ -204,30 +247,32 @@
       const ck = key(cur.x, cur.y);
       if (closed.has(ck)) continue;
       if (cur.x === tx && cur.y === ty) {
-        const path = [];
+        const raw = [];
         let k = ck;
         while (came.has(k)) {
           const [px, py] = k.split(',').map(Number);
-          path.unshift({ x: px + 0.5, y: py + 0.5 });
+          raw.unshift({ x: px + 0.5, y: py + 0.5 });
           k = came.get(k);
         }
-        return path;
+        return smooth ? smoothPath(grid, raw, sx + 0.5, sy + 0.5) : raw;
       }
       closed.add(ck);
-      for (const [dx, dy] of dirs) {
+      for (const [dx, dy, moveCost] of dirs) {
         const nx = cur.x + dx;
         const ny = cur.y + dy;
         if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
         if (grid[ny][nx] === 1) continue;
+        // Prevent diagonal corner-cutting through walls
+        if (dx !== 0 && dy !== 0 && (grid[cur.y][nx] === 1 || grid[ny][cur.x] === 1)) continue;
         if (!allowUnexplored && explored && !explored[ny][nx]) continue;
         const nk = key(nx, ny);
         if (closed.has(nk)) continue;
-        const stepCost = explored && !explored[ny][nx] ? 1.35 : 1.0;
-        const tg = cur.g + stepCost;
+        const unexploredPenalty = explored && !explored[ny][nx] ? 1.28 : 1.0;
+        const tg = cur.g + moveCost * unexploredPenalty;
         if (tg < (gScore.get(nk) ?? Infinity)) {
           came.set(nk, ck);
           gScore.set(nk, tg);
-          open.push({ x: nx, y: ny, g: tg, f: tg + Math.hypot(tx - nx, ty - ny) });
+          open.push({ x: nx, y: ny, g: tg, f: tg + octileHeuristic(nx, ny, tx, ty) });
         }
       }
     }
@@ -292,42 +337,116 @@
     'room', 'scene', 'area', 'zone', 'color', 'kind', 'type', 'object', 'objects',
   ]);
 
+  const SYNONYMS = {
+    couch: ['sofa', 'loveseat', 'sectional'],
+    sofa: ['couch', 'loveseat', 'sectional'],
+    fridge: ['refrigerator', 'freezer'],
+    refrigerator: ['fridge', 'freezer'],
+    tv: ['television', 'monitor', 'screen', 'display'],
+    television: ['tv', 'monitor', 'screen'],
+    monitor: ['tv', 'screen', 'display'],
+    plant: ['monstera', 'fern', 'fig', 'houseplant', 'tree'],
+    lamp: ['light', 'floor lamp', 'arc lamp'],
+    desk: ['workbench', 'workstation', 'table'],
+    bookshelf: ['bookcase', 'shelf', 'rack'],
+    armchair: ['chair', 'reading chair', 'recliner'],
+    chair: ['armchair', 'seat', 'stool'],
+    bed: ['mattress', 'queen bed', 'loft bed'],
+    table: ['dining table', 'oak table', 'glass table', 'conference table'],
+  };
+
+  function stemWord(w) {
+    if (w.length > 4 && w.endsWith('es')) return w.slice(0, -2);
+    if (w.length > 3 && w.endsWith('s')) return w.slice(0, -1);
+    return w;
+  }
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    const m = a.length, n = b.length;
+    if (Math.abs(m - n) > 2) return 99;
+    const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        dp[i][j] = Math.min(
+          dp[i - 1][j] + 1,
+          dp[i][j - 1] + 1,
+          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+    }
+    return dp[m][n];
+  }
+
+  // Enhanced Multi-Cue Grounding Scorer (Synonyms + Stemming + Fuzzy Typos + Multi-Frame Boost)
   function scoreObject(obj) {
+    const obsBoost = sim && sim.obsCounts ? Math.min(0.06, ((sim.obsCounts.get(obj.id) || 0) - 1) * 0.015) : 0;
     if (mode === 'category') {
-      return obj.category.toLowerCase() === (categorySelect.value || '').toLowerCase() ? 0.96 : 0.05;
+      const target = (categorySelect.value || '').toLowerCase();
+      const cat = obj.category.toLowerCase();
+      if (cat === target || (SYNONYMS[target] || []).includes(cat)) return Math.min(0.99, 0.92 + Math.max(0, obsBoost));
+      return 0.05;
     }
     if (mode === 'image') {
-      return obj.id === selectedRefId ? 0.98 : 0.04;
+      return obj.id === selectedRefId ? Math.min(0.99, 0.94 + Math.max(0, obsBoost)) : 0.04;
     }
     const qSource = mode === 'qa' ? qaInput.value : languageInput.value;
     const q = (qSource || '').toLowerCase().trim();
     if (!q) return 0.1;
-    const rawTokens = q.replace(/[?.,!]/g, '').split(/\s+/).filter((t) => t.length >= 2);
+
+    const rawTokens = q.replace(/[?.,!']/g, '').split(/\s+/).filter((t) => t.length >= 2);
     const tokens = rawTokens.filter((t) => !STOP_WORDS.has(t));
     if (!tokens.length) return 0.1;
+
     const cat = obj.category.toLowerCase();
     const haystack = `${cat} ${obj.label} ${obj.desc}`.toLowerCase();
-    const catBonus = q.includes(cat) ? 0.55 : 0;
-    let hits = 0;
-    for (const t of tokens) {
-      if (haystack.includes(t)) hits += 1;
+    const hayWords = haystack.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean).map(stemWord);
+
+    let bonus = q.includes(cat) ? 0.56 : 0;
+    // Check synonym expansion
+    for (const tok of tokens) {
+      const st = stemWord(tok);
+      const syns = SYNONYMS[st] || SYNONYMS[tok] || [];
+      if (syns.some((s) => haystack.includes(s))) bonus = Math.max(bonus, 0.48);
     }
-    if (hits === 0 && catBonus === 0) return 0.08;
-    return Math.min(0.97, Math.max(0.15, catBonus + (hits / tokens.length) * 0.78));
+
+    let scoreSum = 0;
+    for (const tok of tokens) {
+      const st = stemWord(tok);
+      if (haystack.includes(st)) {
+        scoreSum += 1.0;
+      } else if ((SYNONYMS[st] || []).some((s) => haystack.includes(s))) {
+        scoreSum += 0.9;
+      } else if (st.length >= 4 && hayWords.some((hw) => levenshtein(st, hw) <= (st.length >= 7 ? 2 : 1))) {
+        scoreSum += 0.78; // typo-tolerant match!
+      }
+    }
+
+    if (scoreSum === 0 && bonus === 0) return 0.06;
+    const rawScore = bonus + (scoreSum / tokens.length) * 0.74 + Math.max(0, obsBoost);
+    return Math.min(0.99, Math.max(0.14, rawScore));
   }
 
   function computeOptimalDist() {
     let bestLen = Infinity;
     for (const o of sim.scene.objects) {
       if (scoreObject(o) < 0.65) continue;
-      const p = aStar(sim.grid, Math.floor(sim.agent.x), Math.floor(sim.agent.y), Math.floor(o.x), Math.floor(o.y), true);
-      if (p.length > 0 && p.length < bestLen) bestLen = p.length;
+      const p = aStar(sim.grid, Math.floor(sim.agent.x), Math.floor(sim.agent.y), Math.floor(o.x), Math.floor(o.y), true, null, true);
+      if (p.length > 0) {
+        let len = Math.hypot(p[0].x - sim.agent.x, p[0].y - sim.agent.y);
+        for (let i = 1; i < p.length; i++) len += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+        if (len < bestLen) bestLen = len;
+      }
     }
     if (!isFinite(bestLen)) {
       const o = sim.scene.objects[0];
       if (!o) return 1;
-      const p = aStar(sim.grid, Math.floor(sim.agent.x), Math.floor(sim.agent.y), Math.floor(o.x), Math.floor(o.y), true);
-      return Math.max(1, p.length);
+      const p = aStar(sim.grid, Math.floor(sim.agent.x), Math.floor(sim.agent.y), Math.floor(o.x), Math.floor(o.y), true, null, true);
+      if (!p.length) return 1;
+      let len = Math.hypot(p[0].x - sim.agent.x, p[0].y - sim.agent.y);
+      for (let i = 1; i < p.length; i++) len += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+      return Math.max(1, len);
     }
     return Math.max(1, bestLen);
   }
@@ -383,13 +502,17 @@
         if (grid[gy][gx] === 1) break;
 
         for (const obj of scene.objects) {
-          if (!discovered.has(obj.id) && Math.hypot(rx - obj.x, ry - obj.y) <= obj.r + 0.35) {
-            discovered.add(obj.id);
-            const conf = scoreObject(obj);
-            if (conf >= 0.65) {
-              logMessage(`Grounded "${obj.label}" (conf ${conf.toFixed(2)}) — planning A* approach`, 'highlight', 'GROUND');
-            } else {
-              logMessage(`Perceived "${obj.label}" (${obj.category})`, '', 'SEEN');
+          if (Math.hypot(rx - obj.x, ry - obj.y) <= obj.r + 0.38 && hasLineOfSight(grid, agent.x, agent.y, obj.x, obj.y)) {
+            if (!sim.obsCounts) sim.obsCounts = new Map();
+            sim.obsCounts.set(obj.id, (sim.obsCounts.get(obj.id) || 0) + 1);
+            if (!discovered.has(obj.id)) {
+              discovered.add(obj.id);
+              const conf = scoreObject(obj);
+              if (conf >= 0.65) {
+                logMessage(`Grounded "${obj.label}" (conf ${conf.toFixed(2)}) — planning smoothed A* route`, 'highlight', 'GROUND');
+              } else {
+                logMessage(`Perceived "${obj.label}" (${obj.category})`, '', 'SEEN');
+              }
             }
           }
         }
@@ -449,15 +572,28 @@
     if (goalOverlay) goalOverlay.hidden = true;
   }
 
+  // MTU3D Geodesic Dual-Objective Frontier Scoring (A* cost + heading alignment + info gain)
   function pickBestFrontier(frontiers) {
     const policy = policySelect ? policySelect.value : 'mtu3d';
     const candidates = frontiers.filter((f) => !sim.skippedFrontiers.has(`${f.gx},${f.gy}`));
     const pool = candidates.length ? candidates : frontiers;
+    const sx = Math.floor(sim.agent.x);
+    const sy = Math.floor(sim.agent.y);
+
     let best = pool[0];
     let bestScore = -Infinity;
     for (const f of pool) {
-      const dist = Math.hypot(f.x - sim.agent.x, f.y - sim.agent.y);
-      const score = policy === 'nearest' ? -dist : f.gain * 0.48 - dist * 0.72;
+      const path = aStar(sim.grid, sx, sy, f.gx, f.gy, true, sim.explored, true);
+      if (!path.length && (sx !== f.gx || sy !== f.gy)) continue;
+      let geoDist = path.length ? Math.hypot(path[0].x - sim.agent.x, path[0].y - sim.agent.y) : 0.2;
+      for (let i = 1; i < path.length; i++) {
+        geoDist += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      }
+      const turnAngle = Math.abs(normalizeAngle(Math.atan2(f.y - sim.agent.y, f.x - sim.agent.x) - sim.agent.angle));
+      const headingBonus = Math.cos(turnAngle) * 0.45; // smooth forward exploration avoids backtracking
+      const score = policy === 'nearest'
+        ? -geoDist
+        : f.gain * 0.56 - geoDist * 0.68 + headingBonus;
       if (score > bestScore) { bestScore = score; best = f; }
     }
     return best;
@@ -1080,6 +1216,7 @@
       explored,
       agent: { ...scene.start },
       discovered: new Set(),
+      obsCounts: new Map(),
       frontiers: [],
       activeFrontier: null,
       manualGoal: null,

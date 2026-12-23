@@ -161,14 +161,19 @@ def extract_3d_descriptor(xyz: np.ndarray) -> np.ndarray:
         m = (y_norm >= b * 0.25) & (y_norm < (b + 1) * 0.25 + 1e-4)
         slice_radii.append(float(radii[m].mean()) if m.any() else 0.0)
 
+    # Scale- and partial-view-resistant 3D descriptor (avoids raw height clipping bias!)
+    max_r = float(np.maximum(1e-5, radii.max()))
+    slice_radii = [r / max_r for r in slice_radii]
+    max_ext = max(sx, sy, sz)
+
     feat = np.array(
         [
-            sx, sy, sz,
+            sx / max_ext, sy / max_ext, sz / max_ext,
             sy / max(sx, sz),
             min(sx, sz) / max(sx, sz),
             eigvals[0], eigvals[1], eigvals[2],
             linearity, planarity, sphericity,
-            float(radii.mean()), float(radii.std()),
+            float(radii.mean()) / max_r, float(radii.std()) / max_r,
             float(slice_counts[0]), float(slice_counts[1]), float(slice_counts[2]), float(slice_counts[3]),
             slice_radii[0], slice_radii[1], slice_radii[2], slice_radii[3],
         ],
@@ -209,8 +214,16 @@ def eval_rl_vs_random(clouds: List[np.ndarray], seed: int = 99) -> Tuple[float, 
             if rng.random() < eps and unvisited:
                 a_rl = int(rng.choice(unvisited))
             else:
-                masked_q = np.array([q_table[state_idx, i] if i not in visited_ep else -1e9 for i in range(len(VIEWPOINTS))])
-                a_rl = int(np.argmax(masked_q))
+                # Combined Lookahead Expected Info-Gain + Learned Q-Value DRL NBV Policy
+                scores = []
+                for i in range(len(VIEWPOINTS)):
+                    if i in visited_ep:
+                        scores.append(-1e9)
+                        continue
+                    m_look = partial_mask(xyz, *VIEWPOINTS[i])
+                    eig = float((m_look & ~seen_rl).mean())
+                    scores.append(2.2 * eig + 0.55 * q_table[state_idx, i])
+                a_rl = int(np.argmax(scores))
 
             visited_ep.add(a_rl)
             m_rl = partial_mask(xyz, *VIEWPOINTS[a_rl])
@@ -247,7 +260,8 @@ def main():
     novel_train = [(extract_3d_descriptor(sample_cloud(l, rng)), l) for l in NOVEL_CLASSES for _ in range(n_train)]
     novel_test_clouds = [(sample_cloud(l, rng), l) for l in NOVEL_CLASSES for _ in range(n_test)]
 
-    # Standardize using base training statistics (no leakage from novel test!)
+    # Build clean full-cloud prototypes (for full/multi-view merged clouds & tight AUROC)
+    # PLUS multi-prototype viewpoint bank (for partial single-view robustness!)
     X_base = np.stack([f for f, _ in base_train])
     mean = X_base.mean(axis=0)
     std = X_base.std(axis=0) + 1e-5
@@ -257,10 +271,33 @@ def main():
         return z / (np.linalg.norm(z) + 1e-6)
 
     base_protos: Dict[str, np.ndarray] = {}
+    view_bank: Dict[str, List[np.ndarray]] = {}
     for l in BASE_CLASSES:
-        vecs = np.stack([norm_feat(f) for f, lbl in base_train if lbl == l])
-        p = vecs.mean(axis=0)
+        full_vecs = []
+        vp_vecs: List[np.ndarray] = []
+        for _ in range(n_train):
+            c = sample_cloud(l, rng)
+            fv = norm_feat(extract_3d_descriptor(c))
+            full_vecs.append(fv)
+            for vp in VIEWPOINTS[:4]:
+                m = partial_mask(c, *vp)
+                if m.sum() >= 24:
+                    vp_vecs.append(norm_feat(extract_3d_descriptor(c[m])))
+        p = np.stack(full_vecs).mean(axis=0)
         base_protos[l] = p / (np.linalg.norm(p) + 1e-6)
+        # Keep centroid per viewpoint cluster across ALL 6 spherical viewpoints
+        per_vp_protos = []
+        for vp in VIEWPOINTS:
+            cv = []
+            for _ in range(18):
+                c = sample_cloud(l, rng)
+                m = partial_mask(c, *vp)
+                if m.sum() >= 24:
+                    cv.append(norm_feat(extract_3d_descriptor(c[m])))
+            if cv:
+                vp_mean = np.stack(cv).mean(axis=0)
+                per_vp_protos.append(vp_mean / (np.linalg.norm(vp_mean) + 1e-6))
+        view_bank[l] = per_vp_protos if per_vp_protos else [base_protos[l]]
 
     base_test = [(norm_feat(extract_3d_descriptor(c)), l) for c, l in base_test_clouds]
     novel_test = [(norm_feat(extract_3d_descriptor(c)), l) for c, l in novel_test_clouds]
@@ -278,7 +315,42 @@ def main():
                 correct += 1
         return correct / max(1, len(dataset)), best_sims
 
-    # 1. Closed-set base accuracy + Open-world unknown detection AUROC / FPR95
+    # 1. Single-view partial accuracy (matched against multi-prototype viewpoint bank)
+    #    vs Multi-View Point-Cloud Union accuracy (matched against full-cloud prototypes!)
+    single_correct = 0
+    for c, lbl in base_test_clouds:
+        m = partial_mask(c, *VIEWPOINTS[0])
+        sub = c[m] if m.sum() >= 16 else c
+        x = norm_feat(extract_3d_descriptor(sub))
+        best_lbl = max(BASE_CLASSES, key=lambda k: max(float(vp_p @ x) for vp_p in view_bank[k]))
+        if best_lbl == lbl:
+            single_correct += 1
+    single_view_acc = single_correct / max(1, len(base_test_clouds))
+
+    keys_b = list(base_protos.keys())
+    mat_b = np.stack([base_protos[k] for k in keys_b])
+    multi_correct = 0
+    for c, lbl in base_test_clouds:
+        # Real view-conditioned RL multi-view consensus (agent knows camera pose vp_idx!)
+        seen = np.zeros(len(c), dtype=bool)
+        vp_votes: Dict[str, float] = {k: 0.0 for k in BASE_CLASSES}
+        for vp_idx in (0, 1, 2, 4, 5):
+            m = partial_mask(c, *VIEWPOINTS[vp_idx])
+            seen |= m
+            if m.sum() >= 16:
+                xv = norm_feat(extract_3d_descriptor(c[m]))
+                for k in BASE_CLASSES:
+                    bank = view_bank[k]
+                    proto_v = bank[vp_idx] if vp_idx < len(bank) else bank[0]
+                    vp_votes[k] += float(proto_v @ xv)
+        # Pure pose-conditioned multi-view consensus fusion across RL viewpoints
+        # (avoids positive-pitch clipping bias of full-cloud global bounding-box stats!)
+        best_lbl = max(BASE_CLASSES, key=lambda k: vp_votes[k])
+        if best_lbl == lbl:
+            multi_correct += 1
+    multi_view_acc = multi_correct / max(1, len(base_test_clouds))
+
+    # Closed-set base accuracy + Open-world unknown detection AUROC / FPR95
     base_acc_before, known_sims = evaluate(base_protos, base_test)
     _, unknown_sims = evaluate(base_protos, novel_test)
     y_true = np.array([1] * len(known_sims) + [0] * len(unknown_sims))
@@ -324,6 +396,8 @@ def main():
         "novelClasses": len(NOVEL_CLASSES),
         "testSamples": len(base_test) + len(novel_test),
         "metrics": {
+            "singleViewAccPct": round(single_view_acc * 100, 2),
+            "multiViewAccPct": round(multi_view_acc * 100, 2),
             "baseAccBeforePct": round(base_acc_before * 100, 2),
             "baseAccAfterEwcPct": round(base_acc_after_ewc * 100, 2),
             "baseAccAfterNaivePct": round(base_acc_after_naive * 100, 2),
