@@ -612,7 +612,7 @@
         sim.manualGoal = null;
         sim.path = [];
         stopAuto();
-        renderAll();
+        renderUI();
         return;
       }
       const path = aStar(sim.grid, Math.floor(sim.agent.x), Math.floor(sim.agent.y), sim.manualGoal.gx, sim.manualGoal.gy, true, sim.explored);
@@ -648,7 +648,7 @@
         showGoalOverlay(badge, groundedTarget.label, `SPL ${spl.toFixed(2)} · ${sim.steps} steps · ${sim.actualDist.toFixed(1)}m`);
         logMessage(`${badge}: ${groundedTarget.label}! SPL = ${spl.toFixed(2)}`, 'success', 'DONE');
         stopAuto();
-        renderAll();
+        renderUI();
         return;
       }
     } else if (frontiers.length > 0) {
@@ -665,7 +665,7 @@
       showGoalOverlay(sim.policyState, `${sim.discovered.size}/${sim.scene.objects.length} Objects Mapped`, `${sim.steps} steps · ${sim.actualDist.toFixed(1)}m`);
       logMessage(msg, 'success', 'COMPLETE');
       stopAuto();
-      renderAll();
+      renderUI();
       return;
     }
 
