@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b100f">
+  <title>MTU3D — Move to Understand a 3D Scene (Interactive Research Site)</title>
+  <link rel="stylesheet" href="web/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">M3D</span>
+        <span>MTU3D</span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#visual-finder">Upload Finder</a>
+        <a href="#simulator">3D Simulator</a>
+        <a href="#paper">Paper</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#runtime">Runtime</a>
+        <a class="nav-cta" href="https://arxiv.org/abs/2507.04047" target="_blank" rel="noreferrer">arXiv ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap">
+      <section class="hero">
+        <div class="badge-row">
+          <span class="pill lime">ICCV 2025</span>
+          <span class="pill">arXiv:2507.04047</span>
+          <span class="pill" id="hero-mode-pill">Checking local runtime…</span>
+        </div>
+        <h1><span>Move to Understand</span> a 3D Scene: Bridging Visual Grounding and Exploration for Efficient and Versatile Embodied Navigation</h1>
+        <div class="authors" id="authors-list">
+          Ziyu Zhu, Xilin Wang, Yixuan Li, Zhuofan Zhang, Xiaojian Ma, Yixin Chen, Baoxiong Jia, Wei Liang, Qian Yu, Zhidong Deng, Siyuan Huang, Qing Li
+        </div>
+        <p class="hero-lede">
+          MTU3D integrates active perception with 3D vision-language learning, enabling an embodied agent to build online 3D representations, ground targets from categories, language, or reference images, and decide where to explore next.
+        </p>
+        <div class="actions">
+          <a class="btn primary" href="#visual-finder">Upload Image / Video Finder ↓</a>
+          <a class="btn" href="#simulator">3D Exploration Simulator ↓</a>
+          <a class="btn" href="https://www.arxiv.org/abs/2507.04047" target="_blank" rel="noreferrer">Paper PDF ↗</a>
+          <a class="btn" href="https://mtu3d.github.io/" target="_blank" rel="noreferrer">Project Page ↗</a>
+          <a class="btn" href="https://huggingface.co/bigai/MTU3D" target="_blank" rel="noreferrer">Checkpoints (HF) ↗</a>
+        </div>
+      </section>
+
+      <section id="visual-finder">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Image &amp; Video Grounding Lab</div>
+            <h2>Upload a Video or Image &amp; Find Your Target</h2>
+          </div>
+          <p>Mirrors MTU3D's GOAT-Bench (Reference Image) and OVON/SG3D (Text/Category) target search across uploaded images or sampled video frames.</p>
+        </div>
+
+        <div class="sim-notice">
+          <div>
+            <strong>Local Multi-Scale Visual Matcher:</strong> Runs HSV color histogram intersection + Sobel edge orientation + 12×12 NCC template matching with Non-Maximum Suppression right in your browser. (Note: pretrained neural <code>Query3DVLE</code> / CLIP weights require the optional CUDA stack in <a href="#runtime" style="color:var(--lime)">Runtime</a>.)
+          </div>
+          <span class="pill lime">Works offline · PNG / JPG / MP4 / WEBM</span>
+        </div>
+
+        <div class="vf-grid">
+          <div class="sim-panel">
+            <div class="control-group">
+              <span class="control-label">1. Upload Scene (Image or Video)</span>
+              <input id="vf-scene-input" type="file" accept="image/*,video/*" hidden>
+              <button id="vf-scene-drop" class="vf-dropzone" type="button">
+                <strong>Drop image or video here</strong>
+                <span>or click to browse (JPG, PNG, WEBP, MP4, WEBM)</span>
+              </button>
+              <div class="vf-demo-row">
+                <button id="vf-demo-image" class="btn small" type="button">Try Demo Image</button>
+                <button id="vf-demo-video" class="btn small" type="button">Try Demo Video</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label">2. Target Query</span>
+              <div class="mode-tabs" style="margin-bottom:10px;">
+                <button class="mode-tab vf-qtab active" data-qmode="image" type="button">Reference Image</button>
+                <button class="mode-tab vf-qtab" data-qmode="text" type="button">Text / Color Cue</button>
+              </div>
+
+              <div id="vf-q-image">
+                <input id="vf-ref-input" type="file" accept="image/*" hidden>
+                <button id="vf-ref-drop" class="vf-dropzone vf-dropzone-sm" type="button">
+                  <strong>Upload target image</strong>
+                  <span>or drag-crop directly on the frame</span>
+                </button>
+                <img id="vf-ref-preview" class="vf-ref-preview" alt="Reference target preview" hidden>
+                <button id="vf-btn-crop" class="btn small" type="button" style="width:100%;margin-top:8px;">✂ Draw Box on Scene</button>
+              </div>
+
+              <div id="vf-q-text" hidden>
+                <input id="vf-text-input" class="input" type="text" placeholder="e.g. red armchair, green plant, blue screen">
+                <div class="preset-chips" id="vf-text-chips">
+                  <button class="chip" type="button" data-query="green plant">green plant</button>
+                  <button class="chip" type="button" data-query="brown sofa">brown sofa</button>
+                  <button class="chip" type="button" data-query="red armchair">red armchair</button>
+                  <button class="chip" type="button" data-query="blue screen">blue screen</button>
+                  <button class="chip" type="button" data-query="yellow lamp">yellow lamp</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label">3. Detection Settings</span>
+              <div class="vf-slider-row">
+                <label for="vf-topk">Top Boxes: <b id="vf-topk-val">3</b></label>
+                <input id="vf-topk" type="range" min="1" max="5" value="3">
+              </div>
+              <div class="vf-slider-row">
+                <label for="vf-thresh">Min Confidence: <b id="vf-thresh-val">35%</b></label>
+                <input id="vf-thresh" type="range" min="15" max="85" step="5" value="35">
+              </div>
+              <div class="vf-toggles">
+                <label><input id="vf-chk-boxes" type="checkbox" checked> Boxes</label>
+                <label><input id="vf-chk-heatmap" type="checkbox"> Heatmap</label>
+              </div>
+            </div>
+
+            <div class="sim-actions">
+              <button id="vf-btn-run" class="btn primary" type="button">⌕ Find Target in Media</button>
+              <button id="vf-btn-export" class="btn small" type="button" style="grid-column:span 2;">↓ Export Grounded Frame (PNG)</button>
+            </div>
+          </div>
+
+          <div class="vf-viewer-col">
+            <div class="viewport-card">
+              <div class="viewport-head">
+                <strong>Grounded Media Viewer</strong>
+                <span>Drag-crop enabled when clicking Draw Box</span>
+              </div>
+              <div class="vf-canvas-wrap">
+                <canvas id="vf-canvas" width="640" height="320"></canvas>
+              </div>
+              <div id="vf-progress-wrap" class="vf-progress-wrap" hidden>
+                <div class="vf-progress-track"><div id="vf-progress-bar" class="vf-progress-fill"></div></div>
+                <span id="vf-progress-text">Scanning…</span>
+              </div>
+              <div id="vf-summary" class="vf-summary">Upload an image or video, or click <strong>Try Demo Image / Try Demo Video</strong> to start.</div>
+            </div>
+
+            <div id="vf-timeline-wrap" class="vf-timeline-card" hidden>
+              <div class="vf-timeline-head">
+                <strong>Video Confidence Timeline</strong>
+                <span>Click any bar to jump to timestamp</span>
+              </div>
+              <div id="vf-timeline-bars" class="vf-timeline-bars"></div>
+            </div>
+
+            <div id="vf-matches-strip" class="vf-matches-strip"></div>
+
+            <div class="vf-history-card">
+              <div class="vf-timeline-head">
+                <strong>Recent Search Runs (Persisted on Local Server)</strong>
+                <button id="vf-clear-log" class="btn small" type="button">Clear</button>
+              </div>
+              <div id="vf-history-list" class="vf-history-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="simulator">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Live Embodied Demo</div>
+            <h2>Active Exploration &amp; Visual Grounding Simulator</h2>
+          </div>
+          <p>Test MTU3D's core loop—online 3D mapping, frontier selection, multi-modal grounding, and A* navigation—directly in your browser.</p>
+        </div>
+
+        <div class="sim-notice">
+          <div>
+            <strong>Interactive Algorithmic Mode:</strong> Runs real-time raycast 3D perception, frontier clustering, semantic target grounding, and A* pathfinding in the browser. (Full PyTorch + MinkowskiEngine + HabitatSim neural checkpoints require a CUDA environment; see <a href="#runtime" style="color:var(--lime)">Runtime Status</a>.)
+          </div>
+          <span class="pill">Controls: WASD / Arrows to steer manually</span>
+        </div>
+
+        <div class="sim-shell">
+          <aside class="sim-panel">
+            <div class="control-group">
+              <label class="control-label" for="scene-select">3D Environment</label>
+              <select id="scene-select" class="select">
+                <option value="apartment">Apartment Suite (6 rooms, 10 objects)</option>
+                <option value="loft">Modern Loft (4 zones, 9 objects)</option>
+                <option value="studio">Research Studio (5 zones, 9 objects)</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label">Task &amp; Goal Modality</span>
+              <div class="mode-tabs" role="tablist">
+                <button class="mode-tab active" data-mode="category" type="button">OVON · Category</button>
+                <button class="mode-tab" data-mode="language" type="button">SG3D · Language</button>
+                <button class="mode-tab" data-mode="image" type="button">GOAT · Image</button>
+                <button class="mode-tab" data-mode="qa" type="button">A-EQA · Ask QA</button>
+              </div>
+
+              <div id="mode-category">
+                <select id="category-select" class="select"></select>
+              </div>
+
+              <div id="mode-language" hidden>
+                <input id="language-input" class="input" type="text" placeholder="e.g. brown leather sofa near window">
+                <div class="preset-chips" id="language-presets"></div>
+              </div>
+
+              <div id="mode-image" hidden>
+                <div class="ref-images" id="ref-images"></div>
+              </div>
+
+              <div id="mode-qa" hidden>
+                <input id="qa-input" class="input" type="text" placeholder="e.g. Where is the refrigerator?">
+                <div class="preset-chips" id="qa-presets"></div>
+                <div class="qa-answer-box" id="qa-answer">Explore the scene or click Start to gather visual evidence and answer.</div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label" for="speed-select">Simulation Speed</label>
+              <select id="speed-select" class="select">
+                <option value="220">1× (Normal)</option>
+                <option value="110" selected>2× (Fast)</option>
+                <option value="50">4× (Turbo)</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <div class="sim-actions">
+                <button id="btn-play" class="btn primary" type="button">▶ Start Autonomous Exploration</button>
+                <button id="btn-step" class="btn small" type="button">Step +1</button>
+                <button id="btn-reset" class="btn small" type="button">↺ Reset Scene</button>
+              </div>
+            </div>
+          </aside>
+
+          <div>
+            <div class="viewports">
+              <div class="viewport-card">
+                <div class="viewport-head">
+                  <strong>3D First-Person Embodied View</strong>
+                  <span id="cam-status">FOV 90° · Depth Raycast</span>
+                </div>
+                <canvas id="canvas-3d" class="sim-canvas" width="640" height="360"></canvas>
+              </div>
+              <div class="viewport-card">
+                <div class="viewport-head">
+                  <strong>2D Top-Down Occupancy &amp; Frontiers</strong>
+                  <span id="map-status">A* Planner Ready</span>
+                </div>
+                <canvas id="canvas-2d" class="sim-canvas" width="480" height="360"></canvas>
+              </div>
+            </div>
+
+            <div class="telemetry-bar">
+              <div class="tele-box"><span>Policy State</span><strong id="tel-state">READY</strong></div>
+              <div class="tele-box"><span>Steps</span><strong id="tel-steps">0</strong></div>
+              <div class="tele-box"><span>Path (m)</span><strong id="tel-dist">0.0</strong></div>
+              <div class="tele-box"><span>Explored</span><strong id="tel-explored">0%</strong></div>
+              <div class="tele-box"><span>Objects Seen</span><strong id="tel-objects">0</strong></div>
+              <div class="tele-box"><span>SPL</span><strong id="tel-spl">—</strong></div>
+            </div>
+
+            <div class="log-box" id="sim-log" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="benchmarks">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Evaluation</div>
+            <h2>State-of-the-Art Gains Across 4 Benchmarks</h2>
+          </div>
+          <p>Improvements in Success Rate (SR) over prior reinforcement learning and modular navigation approaches reported in the paper.</p>
+        </div>
+        <div class="grid-4" id="benchmarks-grid"></div>
+      </section>
+
+      <section id="architecture">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Framework &amp; Codebase</div>
+            <h2>Three-Stage Embodied Pipeline</h2>
+          </div>
+          <p>Each stage maps directly to the training and evaluation modules in this repository.</p>
+        </div>
+        <div class="grid-3" id="pipeline-grid"></div>
+      </section>
+
+      <section id="paper">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Research Paper</div>
+            <h2>Abstract &amp; Citation</h2>
+          </div>
+          <button class="btn small" id="btn-copy-bibtex" type="button">Copy BibTeX</button>
+        </div>
+        <div class="abstract-box" id="abstract-text"></div>
+        <pre class="bibtex-box" id="bibtex-text"></pre>
+      </section>
+
+      <section id="runtime">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">System &amp; Environment Inspector</div>
+            <h2>Active Web Engine &amp; Optional CUDA Stack</h2>
+          </div>
+          <button class="btn small" id="btn-refresh-status" type="button">↻ Re-check Environment</button>
+        </div>
+
+        <h3 class="runtime-subhead">Active Local Services (Running Now)</h3>
+        <div class="status-grid" id="active-services-grid"></div>
+
+        <h3 class="runtime-subhead">Optional Linux / CUDA Neural Stack (For Full Training &amp; Habitat Evaluation)</h3>
+        <div class="status-grid" id="status-grid"></div>
+
+        <div class="setup-card">
+          <div class="section-head" style="margin-bottom:12px;">
+            <div>
+              <div class="eyebrow">Quick Setup Reference</div>
+              <h3 style="margin:4px 0 0;font-size:16px;">Install Full Neural Runtime (Linux + CUDA)</h3>
+            </div>
+            <button class="btn small" id="btn-copy-setup" type="button">Copy Commands</button>
+          </div>
+          <div class="setup-tabs" id="setup-tabs">
+            <button class="chip active" data-setup="env" type="button">1. Conda &amp; PyTorch</button>
+            <button class="chip" data-setup="minkowski" type="button">2. MinkowskiEngine</button>
+            <button class="chip" data-setup="habitat" type="button">3. FastSAM &amp; Habitat</button>
+            <button class="chip" data-setup="run" type="button">4. Train / Eval</button>
+          </div>
+          <pre class="setup-cmd" id="setup-cmd-box"></pre>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span>MTU3D · Move to Understand a 3D Scene (ICCV 2025)</span>
+      <span>Served locally via Node.js · <a href="README.md">README.md</a></span>
+    </div>
+  </footer>
+
+  <script src="web/app.js"></script>
+  <script src="web/finder.js"></script>
+</body>
+</html>
