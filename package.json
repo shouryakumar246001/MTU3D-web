@@ -1,0 +1,21 @@
+{
+  "name": "mtu3d-web",
+  "version": "1.0.0",
+  "description": "MTU3D - Embodied 3D Scene Understanding & Vision Console",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "3d",
+    "scene-understanding",
+    "embodied-ai",
+    "vision"
+  ],
+  "author": "Shourya Kumar & Team",
+  "license": "MIT",
+  "dependencies": {
+    "@vercel/analytics": "^1.4.1"
+  }
+}
